@@ -11,7 +11,7 @@
 
 - Optional match acceptance, champion selection, lock-in and banning.
 - Three prioritized picks and bans, saved locally.
-- Searchable champion picker with smooth scrolling and background prefetch of Riot Data Dragon portraits (local-client fallback).
+- Searchable champion picker with smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
 - Native Windows folder picker, connection status and activity log.
 - Optional Windows startup (off by default), close-to-system-tray (on by default), silent tray notification, single-click restore. Use Exit in the tray menu to stop the app.
 
@@ -25,7 +25,7 @@ Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot a
 4. Open the League client, select your preferences and enable only the features you intend to use.
 
 Use **Settings** to switch the language immediately, enable Windows startup, or change close-to-system-tray behavior. Startup launches the executable from its current location; disable it before moving or deleting the app. Automation still starts disabled.
-The app checks for updates on startup and every five minutes, without activating a window. Click the title-bar gear to check manually or review an available update. Installation requires explicit confirmation in the dashboard. If the source is current but the executable version is older, the app offers a repair build. Before running Start.bat or Update.bat, fully exit from the system tray. The build checks for running LoLReady.exe, tests the new executable, retries replacement and preserves the previous executable. Local updater diagnostics are stored in update.log. An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
+The app checks for updates on startup and every five minutes, without activating a window. Click the title-bar refresh icon to check manually or review an available update. Installation requires explicit confirmation in the dashboard. If the source is current but the executable version is older, the app offers a repair build. Before running Start.bat or Update.bat, fully exit from the system tray. The build checks for running LoLReady.exe, tests the new executable, retries replacement and preserves the previous executable. Local updater diagnostics are stored in update.log. Image-loading failures are recorded in portraits/portrait-errors.log (champion IDs, source labels and error types only). An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
 
 ## Local data and limitations
 
