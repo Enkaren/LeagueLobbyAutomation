@@ -35,7 +35,7 @@ namespace LoLReady {
             int p, pid;
             if (parts.Length != 5 || !(parts[0].Equals("LeagueClient", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("LeagueClientUx", StringComparison.OrdinalIgnoreCase)) ||
                 !Int32.TryParse(parts[1], out pid) || pid <= 0 || !Int32.TryParse(parts[2], out p) || p <= 0 || p > 65535 || parts[3].Length == 0 || parts[4] != "https")
-                throw new InvalidDataException("Geçersiz lockfile.");
+                throw new InvalidDataException("Invalid lockfile.");
             port = p;
             authorization = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("riot:" + parts[3]));
         }
@@ -61,19 +61,30 @@ namespace LoLReady {
                 }
             }
         }
+        volatile Dictionary<int,string> portraitPaths=new Dictionary<int,string>();
+        public void SetPortraitPaths(object rows){
+            var paths=new Dictionary<int,string>();
+            foreach(var row in Json.Arr(rows)){
+                int id=Json.Int(Json.Get(row,"id"));string path=Json.Str(Json.Get(row,"squarePortraitPath"));
+                if(id>0&&path.StartsWith("/lol-game-data/assets/",StringComparison.OrdinalIgnoreCase)&&path.IndexOf("..",StringComparison.Ordinal)<0&&path.IndexOfAny(new[]{'?', '#', '\\'})<0)paths[id]=path;
+            }
+            portraitPaths=paths;
+        }
         public byte[] ChampionPortrait(int id){
             if(id<=0||id>100000)throw new ArgumentOutOfRangeException("id");
-            foreach(string root in new[]{"/lol-game-data/assets/v1/champion-icons/","/lol-game-data/assets/champion-icons/"}){
+            string actual;portraitPaths.TryGetValue(id,out actual);
+            var candidates=new[]{actual,"/lol-game-data/assets/v1/champion-icons/"+id+".png","/lol-game-data/assets/champion-icons/"+id+".png"};
+            foreach(string path in candidates.Where(x=>!String.IsNullOrEmpty(x)).Distinct()){
                 try{
-                    var req=(HttpWebRequest)WebRequest.Create("https://127.0.0.1:"+port+root+id+".png");
+                    var req=(HttpWebRequest)WebRequest.Create("https://127.0.0.1:"+port+path);
                     req.Method="GET";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=1500;req.ReadWriteTimeout=1500;
-                    req.ServerCertificateValidationCallback=(s,c,ch,e)=>true;req.Headers[HttpRequestHeader.Authorization]=authorization;req.Accept="image/png";
+                    req.ServerCertificateValidationCallback=(s,c,ch,e)=>true;req.Headers[HttpRequestHeader.Authorization]=authorization;req.Accept="image/png,image/jpeg,image/*";
                     using(var response=(HttpWebResponse)req.GetResponse()){
                         if((int)response.StatusCode!=200||response.ContentLength>524288)continue;
                         using(var src=response.GetResponseStream())using(var dst=new MemoryStream()){
                             byte[] buffer=new byte[8192];int n;
                             while((n=src.Read(buffer,0,buffer.Length))>0){if(dst.Length+n>524288)throw new InvalidDataException("Portrait too big");dst.Write(buffer,0,n);}
-                            var raw=dst.ToArray();if(raw.Length>=8&&raw[0]==137&&raw[1]==80&&raw[2]==78&&raw[3]==71)return raw;
+                            var raw=dst.ToArray();if(raw.Length>=8&&((raw[0]==137&&raw[1]==80&&raw[2]==78&&raw[3]==71)||(raw[0]==255&&raw[1]==216&&raw[2]==255)))return raw;
                         }
                     }
                 }catch(WebException ex){if(ex.Response!=null)ex.Response.Close();}
@@ -140,17 +151,17 @@ namespace LoLReady {
         static IEnumerable<object> Actions(object session) { return Json.Arr(Json.Get(session,"actions")).SelectMany(Json.Arr); }
         static HashSet<int> Ids(object raw) { return new HashSet<int>(Json.Arr(raw).Select(x=>Json.Int(x)).Where(x=>x>0)); }
         public static string PhaseName(string p) {
-            switch(p) { case "None":return "Boşta"; case "Lobby":return "Lobide"; case "Matchmaking":return "Maç aranıyor";
-                case "ReadyCheck":return "Maç bulundu"; case "ChampSelect":return "Şampiyon seçimi"; case "GameStart":return "Maç başlıyor";
-                case "InProgress":return "Maçta"; case "Reconnect":return "Yeniden bağlanma"; case "PreEndOfGame":case "EndOfGame":return "Maç sonu";
+            switch(p) { case "None":return "Idle"; case "Lobby":return "In lobby"; case "Matchmaking":return "Finding match";
+                case "ReadyCheck":return "Match found"; case "ChampSelect":return "Champion selection"; case "GameStart":return "Game starting";
+                case "InProgress":return "In game"; case "Reconnect":return "Reconnect"; case "PreEndOfGame":case "EndOfGame":return "End of game";
                 default:return p; }
         }
         public string Tick(IClient api, Options opt, Func<string,bool> enabled) {
             string p = Json.Str(api.Request("GET",PhaseApi));
             if (p!=phase) {
-                if (pending.Values.Any(x=>x.Kind!="select")) log("Önceki işlem istemci tarafından doğrulanamadı.");
+                if (pending.Values.Any(x=>x.Kind!="select")) log("Previous action was not verified by the client.");
                 pending.Clear();finished.Clear();banNotices.Clear();accepted=false;readyTimer=-1;lastAction=-100;phase=p;
-                log("Durum: "+PhaseName(p));
+                log("Status: "+PhaseName(p));
             }
             double now=clock();
             if (p=="ReadyCheck" && opt.Accept) {
@@ -161,7 +172,7 @@ namespace LoLReady {
                     readyTimer=timer;
                 }
                 if (!accepted && S(r,"state")=="InProgress" && S(r,"playerResponse")=="None" && enabled("accept")) {
-                    api.Request("POST",ReadyApi+"/accept"); accepted=true; log("Maç kabul edildi.");
+                    api.Request("POST",ReadyApi+"/accept"); accepted=true; log("Match accepted.");
                 }
             } else if (p=="ChampSelect" && (pending.Count>0 || opt.Pick || opt.Ban)) {
                 var session=api.Request("GET",SessionApi);
@@ -176,17 +187,17 @@ namespace LoLReady {
                     if((old.Kind=="select" || old.Kind=="banSelect") && current==old.Target) {
                         pending.Remove(aid);
                         if(old.Kind=="banSelect"){
-                            if(B(action,"completed")){finished.Add(aid);log("Şampiyon banlandı: "+name(current));}
-                            else log("Ban için şampiyon işaretlendi: "+name(current));
-                        }else log("Şampiyon seçildi: "+name(current));
+                            if(B(action,"completed")){finished.Add(aid);log("Champion banned: "+name(current));}
+                            else log("Champion hovered for ban: "+name(current));
+                        }else log("Champion selected: "+name(current));
                     } else if((old.Kind=="lock"||old.Kind=="ban") && B(action,"completed")) {
                         pending.Remove(aid);finished.Add(aid);
-                        if(current==old.Target)log((old.Kind=="ban"?"Şampiyon banlandı: ":"Şampiyon kilitlendi: ")+name(current));
-                        else log("İşlem farklı şampiyonla tamamlandı.");
+                        if(current==old.Target)log((old.Kind=="ban"?"Champion banned: ":"Champion locked: ")+name(current));
+                        else log("Action completed with a different champion.");
                     } else if((old.Kind=="lock" || old.Kind=="ban") && current>0 && current!=old.Target) {
-                        pending.Remove(aid);log("Seçim değişti; önceki kilitleme iptal edildi.");
+                        pending.Remove(aid);log("Selection changed; previous lock-in cancelled.");
                     } else if(old.Attempts>=3 && now-old.Sent>=1.8) {
-                        pending.Remove(aid);finished.Add(aid);log((old.Kind=="ban"||old.Kind=="banSelect"?"Ban":"İşlem")+" doğrulanamadı; istemcide elle tamamla.");
+                        pending.Remove(aid);finished.Add(aid);log((old.Kind=="ban"||old.Kind=="banSelect"?"Ban":"Action")+" could not be verified; complete manually in the client.");
                     }
                 }
                 if(now-lastAction<0.8)return p;
@@ -195,15 +206,15 @@ namespace LoLReady {
                     if(finished.Contains(id))continue;
                     Pending old; pending.TryGetValue(id,out old);
                     if(old!=null && (now-old.Sent<1.8 || old.Attempts>=3))continue;
-                    if(old!=null&&old.Kind=="ban")log("Ban henüz doğrulanmadı: eylem="+id+", şampiyon="+current+", tamamlandı="+B(action,"completed")+".");
+                    if(old!=null&&old.Kind=="ban")log("Ban not yet verified: action="+id+", champion="+current+", completed="+B(action,"completed")+".");
                     string url=SessionApi+"/actions/"+id;
                     if(type=="ban" && opt.Ban && enabled("ban")) {
-                        if(opt.Bans.Length==0){if(banNotices.Add(id))log("Ban tercihi tanınmadı veya boş; elle banla.");continue;}
-                        if(banNotices.Add(id))log("Ban sıran geldi; uygun tercihler kontrol ediliyor.");
+                        if(opt.Bans.Length==0){if(banNotices.Add(id))log("Ban preference empty or unknown; ban manually.");continue;}
+                        if(banNotices.Add(id))log("Your ban turn; checking available preferences.");
                         HashSet<int> allowed=new HashSet<int>();
                         if(current==0){
                             allowed=ReadBanPool(api);
-                            if(allowed.Count==0){log("Ban listesi boş veya okunamadı; elle banla.");finished.Add(id);continue;}
+                            if(allowed.Count==0){log("Ban list empty or unavailable; ban manually.");finished.Add(id);continue;}
                         }
                         // Don't take away a teammate's hovered champion or our own pick preference.
                         var protectedIds=new HashSet<int>(opt.Picks);
@@ -216,7 +227,7 @@ namespace LoLReady {
                         }
                         int target=current>0 && opt.Bans.Contains(current) && !protectedIds.Contains(current) ? current : current>0 ? 0 :
                             opt.Bans.FirstOrDefault(x=>allowed.Contains(x)&&!protectedIds.Contains(x));
-                        if(target<=0){if(!finished.Contains(id)){log("Uygun ban tercihi bulunamadı veya takım seçimi korunuyor; elle banla.");finished.Add(id);}continue;}
+                        if(target<=0){if(!finished.Contains(id)){log("No eligible ban preference or teammate selection protected; ban manually.");finished.Add(id);}continue;}
                         if(!enabled("ban"))continue;
                         SendBan(api,action,cell,id,target,old,now);
                         break;
@@ -228,7 +239,7 @@ namespace LoLReady {
                             if(target<=0||!enabled("pick"))continue;
                             Send(api,url,id,target,"select",old,now);break;
                         }
-                        if(!opt.Picks.Contains(current)) { if(old!=null)pending.Remove(id);finished.Add(id);log("Manuel seçim korundu.");continue; }
+                        if(!opt.Picks.Contains(current)) { if(old!=null)pending.Remove(id);finished.Add(id);log("Manual selection preserved.");continue; }
                         if(opt.Lock && enabled("lock") && enabled("pick")) { Send(api,url,id,current,"lock",old,now);break; }
                     }
                 }
@@ -237,8 +248,8 @@ namespace LoLReady {
         }
         HashSet<int> ReadBanPool(IClient api){
             foreach(string route in new[]{Bannable,AltBase+"/bannable-champion-ids"}){
-                try{var ids=Ids(api.Request("GET",route));if(ids.Count>0){if(route!=Bannable)log("Ban listesi alternatif LCU yolundan alındı.");return ids;}}
-                catch(WebException ex){var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int code=(int)resp.StatusCode;resp.Close();if(code==401||code==403)throw;log("Ban liste yanıtı HTTP "+code+".");}
+                try{var ids=Ids(api.Request("GET",route));if(ids.Count>0){if(route!=Bannable)log("Ban list retrieved from alternate LCU route.");return ids;}}
+                catch(WebException ex){var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int code=(int)resp.StatusCode;resp.Close();if(code==401||code==403)throw;log("Ban list response HTTP "+code+".");}
             }
             return new HashSet<int>();
         }
@@ -261,14 +272,14 @@ namespace LoLReady {
                 }
                 if(attempts==3&&I(action,"championId")==target){
                     api.Request("POST",route+"/complete",Json.Body(target));
-                    log("Ban "+attempts+"/3: tamamla isteği gönderildi ("+name(target)+").");
+                    log("Ban "+attempts+"/3: completion request sent ("+name(target)+").");
                 }else{
                     api.Request("PATCH",route,data);
-                    log("Ban "+attempts+"/3: "+(route.StartsWith(AltBase)?"alternatif":"standart")+" onay isteği ("+name(target)+").");
+                    log("Ban "+attempts+"/3: "+(route.StartsWith(AltBase)?"alternate":"standard")+" confirmation request ("+name(target)+").");
                 }
             }catch(WebException ex){
                 var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int status=(int)resp.StatusCode;resp.Close();
-                log("Ban "+attempts+"/3: HTTP "+status+"; onay alınamadı.");
+                log("Ban "+attempts+"/3: HTTP "+status+"; confirmation unavailable.");
                 if(status==401||status==403)throw;
             }
         }
@@ -282,12 +293,12 @@ namespace LoLReady {
                 else if(kind=="select"||kind=="banSelect") api.Request("PATCH",url,Json.Body(target));
                 else if(attempts==2) api.Request("POST",url+"/complete",Json.Body(target));
                 else api.Request("PATCH",url,Json.Body(target,true));
-                if(kind=="lock"||kind=="ban") log((kind=="ban"?"Ban":"Kilitleme")+" isteği gönderildi ("+attempts+"/3); onay bekleniyor.");
+                if(kind=="lock"||kind=="ban") log((kind=="ban"?"Ban":"Lock-in")+" request sent ("+attempts+"/3); awaiting confirmation.");
             } catch(WebException e) {
                 var resp=e.Response as HttpWebResponse;
                 if(resp==null)throw;
                 int status=(int)resp.StatusCode;resp.Close();
-                log("İşlem yanıtı HTTP "+status+"; onay alınamadı.");
+                log("Action response HTTP "+status+"; confirmation unavailable.");
                 if(status==401||status==403)throw;
             }
         }

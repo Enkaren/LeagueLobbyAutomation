@@ -1,0 +1,40 @@
+# LeagueLobbyAutomation
+
+**LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
+
+[Turkish documentation](README.tr.md)
+
+## Features
+
+- Optional match acceptance, champion selection, lock-in and banning.
+- Three prioritized picks and bans, saved locally.
+- Searchable champion picker with client-provided portraits.
+- English (default) and Turkish interface.
+- Native Windows folder picker, connection status and activity log.
+- Background operation while minimized; closing the window stops automation.
+
+## Getting started
+
+Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot and required for checkout updates.
+
+1. Clone the repository (or extract a source snapshot).
+2. Close any running LoL Ready instance.
+3. Run `Start.bat` to build and run local self-tests, then launch.
+4. Open the League client, select your preferences and enable only the features you intend to use.
+
+Language can be selected using **EN / TR**; restart the application to apply the setting.
+Run `Update.bat` from a Git checkout with the app closed to fetch and build changes. This is not an unattended updater.
+
+## Local data and limitations
+
+Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
+
+This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
+
+## Riot Games notice
+
+This project is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. League of Legends and its related assets are Riot Games trademarks or property. Automated actions may violate Riot policies and may lead to account penalties. See [Riot's third-party application policy](https://support.riotgames.com/en-us/riot/events/third-party-applications) and [developer policies](https://developer.riotgames.com/docs/lol). Do not redistribute client assets.
+
+## Development
+
+`Build.bat` compiles the native WinForms app and runs the simulated engine tests; `Start.bat` also launches it. See [changelog](CHANGELOG.md) and [contributing](CONTRIBUTING.md).

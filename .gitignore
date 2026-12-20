@@ -6,3 +6,7 @@ lockfile
 preferences.json
 test-result.txt
 *.log
+*.tmp
+champions.json
+portraits/
+.env

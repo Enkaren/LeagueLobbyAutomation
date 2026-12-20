@@ -31,6 +31,10 @@ namespace LoLReady {
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
             string[] names={"Yasuo","Yone","Malzahar","LeBlanc","Lissandra"};
+            L.Turkish=false;Check(L.T("Dashboard")=="Dashboard","English default");
+            L.Turkish=true;Check(L.T("Dashboard")=="Kontrol paneli","Turkish locale");
+            Check(L.Log("Champion locked: Yasuo")=="Şampiyon kilitlendi: Yasuo","localized log");
+            L.Turkish=false;
             Check(ChampionSearch.Find(names,"ya",false).SequenceEqual(new[]{"Yasuo"}),"search partial");
             Check(ChampionSearch.Find(names,"LI",false).SequenceEqual(new[]{"Lissandra"}),"search case insensitive");
             Check(ChampionSearch.Find(names,"zz",false).Length==0,"search no match");
@@ -40,23 +44,23 @@ namespace LoLReady {
             var e=new Engine(logs.Add,id=>id.ToString(),()=>time);
             Action tick=()=>{e.Tick(f,cfg,key=>true);time+=2;};
             tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:99:False"}),"pick priority");
-            tick();Check(!logs.Contains("Şampiyon kilitlendi: 99"),"premature lock success");
-            tick();Check(logs.Contains("Şampiyon kilitlendi: 99"),"verified lock");
+            tick();Check(!logs.Contains("Champion locked: 99"),"premature lock success");
+            tick();Check(logs.Contains("Champion locked: 99"),"verified lock");
             Check(f.Writes.Count==2,"duplicate lock");
             f=new Fake{Phase="ReadyCheck"};e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"accept"}),"one acceptance");
             f=new Fake();f.Action["type"]="ban";e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();tick();
-            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"}),"ban request");Check(logs.Contains("Şampiyon banlandı: 157"),"verified ban");
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"}),"ban request");Check(logs.Contains("Champion banned: 157"),"verified ban");
             f=new Fake();f.Action["type"]="ban";cfg.Bans=new[]{157,103,99};cfg.Picks=new[]{99};
             f.Team.Add(new Dictionary<string,object>{{"cellId",3},{"championPickIntent",157}});
             e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:103:True"}),"ban protects hover and picks");
             f=new Fake();f.Action["type"]="ban";f.Confirm=false;cfg.Bans=new[]{157};cfg.Picks=new[]{99};f.Action["championId"]=0;logs.Clear();
             e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<6;i++)tick();
-            Check(f.Writes.Count==3,"bounded ban attempts");Check(!logs.Any(x=>x.StartsWith("Şampiyon banlandı:"))&&logs.Any(x=>x.Contains("Ban doğrulanamadı")),"unconfirmed ban");
+            Check(f.Writes.Count==3,"bounded ban attempts");Check(!logs.Any(x=>x.StartsWith("Champion banned:"))&&logs.Any(x=>x.Contains("Ban could not be verified")),"unconfirmed ban");
             f=new Fake();f.Action["type"]="ban";cfg.Ban=false;e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"ban disabled");
             f=new Fake();f.Action["actorCellId"]=4;e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"other actor untouched");
             f=new Fake();f.Confirm=false;cfg.Pick=true;cfg.Lock=true;logs.Clear();e=new Engine(logs.Add,id=>id.ToString(),()=>time);
             for(int i=0;i<7;i++)tick();Check(f.Writes.Count==4,"bounded lock attempts");
-            Check(!logs.Any(s=>s.StartsWith("Şampiyon kilitlendi:"))&&logs.Any(s=>s.Contains("doğrulanamadı")),"unconfirmed lock");
+            Check(!logs.Any(s=>s.StartsWith("Champion locked:"))&&logs.Any(s=>s.Contains("could not be verified")),"unconfirmed lock");
             f=new Fake();f.Action["championId"]=103;cfg.Picks=new[]{99};e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"manual choice protected");
             string dir=Path.Combine(Path.GetTempPath(),"LoLReadyTest-"+Guid.NewGuid().ToString("N"));
             try{string file=Path.Combine(dir,"prefs.json");Storage.Save(file,new Saved{Picks=new[]{"Yasuo","Yone","Vladimir"},Bans=new[]{"Zed","",""},Path="C:\\Riot Games"});

@@ -53,8 +53,8 @@ namespace LoLReady {
             try {
                 dialog=(IFileDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")));
                 uint options;dialog.GetOptions(out options);dialog.SetOptions((options|0x20|0x40|0x800|0x8)&~0x200u);
-                dialog.SetTitle("League of Legends kurulum klasörünü seç");
-                dialog.SetOkButtonLabel("Klasörü seç");
+                dialog.SetTitle(L.T("Select the League of Legends installation folder"));
+                dialog.SetOkButtonLabel(L.T("Select folder"));
                 if(!String.IsNullOrWhiteSpace(previous)&&Directory.Exists(previous)){
                     Guid iid=new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
                     if(SHCreateItemFromParsingName(previous,IntPtr.Zero,ref iid,out start)==0&&start!=null)dialog.SetDefaultFolder(start);
