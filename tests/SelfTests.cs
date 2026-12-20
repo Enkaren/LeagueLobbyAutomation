@@ -193,11 +193,16 @@ namespace LoLReady {
                 picker.SetChoices(new[]{"157","777"});picker.Text="157";
                 int changes=0,warnings=0;picker.TextChanged+=(sender,eventArgs)=>changes++;picker.InvalidChoice+=(sender,eventArgs)=>warnings++;
                 var search=picker.Controls.OfType<System.Windows.Forms.TextBox>().Single();
+                picker.Size=new System.Drawing.Size(310,62);
+                var clearIcon=picker.Controls.OfType<PickerIconButton>().Single(b=>b.IsClear);
+                var arrowIcon=picker.Controls.OfType<PickerIconButton>().Single(b=>!b.IsClear);
+                Check(clearIcon.Size==arrowIcon.Size&&clearIcon.Right<arrowIcon.Left&&arrowIcon.Right<picker.Width,"aligned integrated picker icons");
+                Check(!arrowIcon.Expanded,"closed chevron state");
                 Check(!picker.IsSearching&&!search.Visible,"selected champion is not editable");
-                picker.BeginSearch();search.Text="unknown";
+                picker.BeginSearch();Check(arrowIcon.Expanded,"open chevron state");search.Text="unknown";
                 Check(picker.IsSearching&&picker.Text=="157"&&changes==0,"search does not overwrite committed champion");
                 picker.EndEdit(true);
-                Check(picker.Text=="157"&&!picker.IsSearching&&!search.Visible&&changes==0&&warnings==1,"unmatched search restores previous champion");
+                Check(picker.Text=="157"&&!picker.IsSearching&&!arrowIcon.Expanded&&!search.Visible&&changes==0&&warnings==1,"unmatched search restores previous champion");
                 picker.BeginSearch();search.Text="Yon";picker.EndEdit(false);
                 Check(picker.Text=="157"&&warnings==1&&changes==0,"escape keeps previous champion");
                 picker.BeginSearch();search.Text="777";
