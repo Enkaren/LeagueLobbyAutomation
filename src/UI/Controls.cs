@@ -210,15 +210,20 @@ namespace LoLReady {
                 .OrderBy(x=>!new[]{display(x),english(x),local(x)}.Any(n=>n.StartsWith(query,StringComparison.OrdinalIgnoreCase))).ThenBy(display,StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
     }
-    // Popup is a non-modal overlay in the owning form, not an activating menu.
-    // The editable search query is deliberately separate from the committed choice.
+    // Only explicit list choices (or the dedicated clear button) modify the stored token.
+    // Search text exists only while the picker is open.
     internal sealed class ChampionPicker : UserControl, IMessageFilter {
         readonly TextBox input;
-        readonly Label cue;
-        readonly ActionButton arrow;
+        readonly Label summary;
+        readonly ActionButton arrow,clear;
+        readonly ToolTip tip=new ToolTip();
+        [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wParam,string lParam);
+        void UpdateSearchHint(){if(input.IsHandleCreated)SendMessage(input.Handle,0x1501,new IntPtr(1),L.T("Search champion…"));}
         string[] choices=new string[0], matches=new string[0];
         string committed="";
         bool editing, internalChange, filtering, disposed, selectionQueued;
+        int editGeneration;
         ChampionList list;
         Form owner;
         public event EventHandler InvalidChoice;
@@ -229,62 +234,109 @@ namespace LoLReady {
         string Display(string value){return DisplayName==null?value:DisplayName(value);}
         string English(string value){return EnglishName==null?value:EnglishName(value);}
         string Local(string value){return LocalName==null?value:LocalName(value);}
-        public void RefreshNames(){if(!editing){SetInput(Display(committed));if(list!=null)ShowMatches(true);}else if(list!=null)ShowMatches(false);Invalidate();}
+        public void RefreshNames(){RefreshSummary();if(editing&&list!=null)ShowMatches();Invalidate();}
         public Color Accent {get;set;}
-        public void RefreshLanguage(){cue.Text=L.T("Search champion…");if(list!=null)ShowMatches(!editing);Invalidate();}
+        public void RefreshLanguage(){
+            RefreshSummary();input.AccessibleName=L.T("Search champion…");UpdateSearchHint();
+            arrow.AccessibleName=L.T("Search champion…");clear.AccessibleName=L.T("Clear");
+            tip.SetToolTip(arrow,arrow.AccessibleName);tip.SetToolTip(clear,clear.AccessibleName);
+            if(editing&&list!=null)ShowMatches();Invalidate();
+        }
         public void RefreshPortrait(){Invalidate();if(list!=null&&!list.IsDisposed)list.Invalidate();}
+        internal bool IsSearching{get{return editing;}}
         public ChampionPicker(){
             SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
-            BackColor=Palette.Card;Height=48;MinimumSize=new Size(100,42);Accent=Palette.Gold;
-            input=new TextBox{BorderStyle=BorderStyle.None,BackColor=Palette.Input,ForeColor=Palette.Text,Font=new Font("Segoe UI",10.5F)};
-            arrow=new ActionButton{Text="▾",BackColor=Palette.Input,Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=false};
-            cue=new Label{Text=L.T("Search champion…"),BackColor=Palette.Input,ForeColor=Palette.Muted,Font=new Font("Segoe UI",9F),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.IBeam};
-            Controls.Add(input);Controls.Add(arrow);Controls.Add(cue);cue.BringToFront();cue.Click+=(s,e)=>{input.Focus();ShowMatches(true);};
-            input.TextChanged+=(s,e)=>{if(internalChange)return;UpdateCue();editing=true;if(committed.Length>0){committed="";OnTextChanged(EventArgs.Empty);}ShowMatches(false);};
-            input.GotFocus+=(s,e)=>{UpdateCue();Invalidate();};
-            input.LostFocus+=(s,e)=>{UpdateCue();Invalidate();LaterValidate();};
-            arrow.Click+=(s,e)=>{if(list!=null){EndEdit();return;}input.Focus();ShowMatches(true);};
+            BackColor=Palette.Card;Height=48;MinimumSize=new Size(100,42);Accent=Palette.Gold;TabStop=false;Cursor=Cursors.Hand;
+            input=new TextBox{BorderStyle=BorderStyle.None,BackColor=Palette.Input,ForeColor=Palette.Text,Font=new Font("Segoe UI",10.5F),Visible=false,TabStop=false};
+            arrow=new ActionButton{Text="▾",BackColor=Palette.Input,Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=true};
+            clear=new ActionButton{Text="×",BackColor=Palette.Input,Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=true,Visible=false};
+            summary=new Label{BackColor=Palette.Input,ForeColor=Palette.Text,Font=input.Font,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,UseMnemonic=false,Cursor=Cursors.Hand};
+            Controls.Add(input);Controls.Add(arrow);Controls.Add(clear);Controls.Add(summary);
+            summary.Click+=(s,e)=>BeginSearch();
+            input.HandleCreated+=(s,e)=>UpdateSearchHint();
+            input.TextChanged+=(s,e)=>{if(!internalChange&&editing)ShowMatches();};
+            input.LostFocus+=(s,e)=>LaterValidate();
+            arrow.Click+=(s,e)=>{if(editing)EndEdit(true);else BeginSearch();};
+            clear.Click+=(s,e)=>ClearChoice();
             input.KeyDown+=(s,e)=>{
                 if(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up){
-                    if(list==null)ShowMatches(true);
+                    if(list==null)ShowMatches();
                     else if(matches.Length>0){int index=Math.Max(0,list.SelectedIndex);list.SelectedIndex=Math.Max(0,Math.Min(matches.Length-1,index+(e.KeyCode==Keys.Down?1:-1)));}
                     e.Handled=true;e.SuppressKeyPress=true;
-                }else if(e.KeyCode==Keys.Enter){if(list!=null)ChooseSelected();e.Handled=true;e.SuppressKeyPress=true;}
-                else if(e.KeyCode==Keys.Escape){EndEdit();e.Handled=true;e.SuppressKeyPress=true;}
+                }else if(e.KeyCode==Keys.Enter){
+                    if(list!=null&&list.SelectedIndex>=0)ChooseSelected();else EndEdit(true);
+                    e.Handled=true;e.SuppressKeyPress=true;
+                }else if(e.KeyCode==Keys.Escape){EndEdit(false);e.Handled=true;e.SuppressKeyPress=true;}
             };
-            Resize+=(s,e)=>Place();Place();
+            Resize+=(s,e)=>Place();RefreshLanguage();Place();
         }
-        public override string Text {get{return input==null?base.Text:committed;}set{if(input==null)base.Text=value;else Commit(value??"",false);}}
-        void UpdateCue(){if(cue!=null)cue.Visible=String.IsNullOrEmpty(input.Text)&&!input.Focused;}
-        void SetInput(string text){internalChange=true;try{input.Text=text;input.SelectionLength=0;}finally{internalChange=false;}UpdateCue();Invalidate();}
-        void Commit(string value,bool notify){
-            string old=committed;committed=value;editing=false;SetInput(Display(value));CloseList();
-            if(notify&&old!=committed)OnTextChanged(EventArgs.Empty);
+        public override string Text {get{return input==null?base.Text:committed;}set{
+            if(input==null)base.Text=value;
+            else if(committed!=(value??"")){committed=value??"";RefreshSummary();Invalidate();}
+        }}
+        void RefreshSummary(){
+            if(summary==null)return;
+            summary.Text=committed.Length==0?L.T("Search champion…"):Display(committed);
+            summary.ForeColor=committed.Length==0?Palette.Muted:Palette.Text;
+            summary.Visible=!editing;clear.Visible=!editing&&committed.Length>0;Place();
+        }
+        void SetQuery(string value){internalChange=true;try{input.Text=value;}finally{internalChange=false;}}
+        internal void BeginSearch(){
+            if(disposed||editing)return;
+            editing=true;editGeneration++;SetQuery("");summary.Visible=false;clear.Visible=false;
+            input.Visible=true;input.TabStop=true;arrow.Text="▴";arrow.Emphasized=true;Place();
+            input.Focus();ShowMatches();Invalidate();
+        }
+        void FinishSearch(){
+            editing=false;editGeneration++;CloseList();
+            if(input.Focused&&arrow.CanFocus)arrow.Focus();
+            input.TabStop=false;input.Visible=false;SetQuery("");
+            arrow.Text="▾";arrow.Emphasized=false;RefreshSummary();Invalidate();
+        }
+        internal bool Choose(string value){
+            string actual=ChampionSearch.Canonical(choices,value);
+            if(!editing||actual==null)return false;
+            committed=actual;FinishSearch();OnTextChanged(EventArgs.Empty);return true;
+        }
+        internal void ClearChoice(){
+            if(editing||committed.Length==0)return;
+            committed="";if(clear.Focused&&arrow.CanFocus)arrow.Focus();
+            RefreshSummary();Invalidate();OnTextChanged(EventArgs.Empty);
         }
         public void SetChoices(string[] values){
             choices=(values??new string[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if(committed.Length>0&&choices.Length>0){
                 string actual=ChampionSearch.Canonical(choices,committed);
-                // Keep a previously saved unresolved choice until the roster/name cache can migrate it.
-                // Only a confirmed roster ID can enter automation options.
-                if(actual!=null&&actual!=committed)Commit(actual,true);
+                // Retain unresolved legacy preferences until roster/name-cache migration.
+                if(actual!=null&&actual!=committed){committed=actual;RefreshSummary();OnTextChanged(EventArgs.Empty);}
             }
-            if(editing&&input.Focused)ShowMatches(false);
+            if(editing)ShowMatches();
         }
         void OnInvalid(){var handler=InvalidChoice;if(handler!=null)handler(this,EventArgs.Empty);}
-        void Place(){if(input==null||arrow==null||cue==null)return;input.SetBounds(59,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(12,Width-96),input.PreferredHeight);arrow.SetBounds(Math.Max(1,Width-32),4,28,Math.Max(21,Height-8));cue.Bounds=input.Bounds;UpdateCue();if(list!=null)PositionList();}
-        protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,input!=null&&input.Focused?Accent:committed.Length>0?Palette.Blend(Palette.Line,Accent,.35f):Palette.Line);
+        void Place(){
+            if(input==null||arrow==null||summary==null||clear==null)return;
+            int right=Width-(!editing&&committed.Length>0?63:33),left=Math.Min(59,Math.Max(40,Width/3));
+            input.SetBounds(left,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(12,Width-left-39),input.PreferredHeight);
+            summary.SetBounds(left,3,Math.Max(1,right-left-5),Math.Max(1,Height-6));
+            arrow.SetBounds(Math.Max(1,Width-32),4,28,Math.Max(21,Height-8));
+            clear.SetBounds(Math.Max(1,Width-60),Math.Max(4,(Height-26)/2),24,26);
+            if(list!=null)PositionList();
+        }
+        protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left&&!editing)BeginSearch();}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,editing?Accent:committed.Length>0?Palette.Blend(Palette.Line,Accent,.35f):Palette.Line);
             int size=Math.Max(24,Math.Min(44,Height-10));Image image=committed.Length>0&&PortraitProvider!=null?PortraitProvider(committed):null;
-            Palette.Portrait(e.Graphics,new Rectangle(7,(Height-size)/2,size,size),image,Accent);}
-        void ShowMatches(bool all){
-            if(disposed||!IsHandleCreated)return;
-            string query=input.Text.Trim();
-            bool full=all&&!editing;
-            matches=ChampionSearch.Find(choices,query,full,Display,English,Local);
+            Palette.Portrait(e.Graphics,new Rectangle(7,(Height-size)/2,size,size),image,Accent);
+        }
+        void ShowMatches(){
+            if(disposed||!editing||!IsHandleCreated)return;
+            string query=input.Text.Trim();matches=ChampionSearch.Find(choices,query,false,Display,English,Local);
+            // Keep the current preference at the top when opening an unfiltered list.
+            if(query.Length==0&&matches.Contains(committed))matches=new[]{committed}.Concat(matches.Where(x=>x!=committed)).ToArray();
             owner=FindForm();if(owner==null||owner.IsDisposed)return;
             if(list==null){
                 list=new ChampionList{PortraitProvider=PortraitProvider,DisplayName=Display,Accent=Accent};
-                list.Chosen+=i=>{if(i<0||i>=matches.Length)return;string chosen=matches[i];selectionQueued=true;BeginInvoke((MethodInvoker)(()=>{try{if(!disposed){Commit(chosen,true);input.Focus();}}finally{selectionQueued=false;}}));};
+                list.Chosen+=i=>{if(i>=0&&i<matches.Length)QueueChoice(matches[i]);};
                 owner.Controls.Add(list);owner.Deactivate+=OwnerDeactivated;owner.Resize+=OwnerResized;
                 if(!filtering){Application.AddMessageFilter(this);filtering=true;}
             }
@@ -298,14 +350,23 @@ namespace LoLReady {
             p.Y=Math.Max(0,p.Y);p.X=Math.Max(0,Math.Min(p.X,owner.ClientSize.Width-Math.Max(Width,150)));
             list.SetBounds(p.X,p.Y,Math.Min(Math.Max(Width,150),Math.Max(1,owner.ClientSize.Width-p.X)),height);
         }
-        void ChooseSelected(){if(list==null||list.SelectedIndex<0||list.SelectedIndex>=matches.Length)return;string result=matches[list.SelectedIndex];selectionQueued=true;BeginInvoke((MethodInvoker)(()=>{try{if(!disposed){Commit(result,true);input.Focus();input.SelectionLength=0;}}finally{selectionQueued=false;}}));}
-        void LaterValidate(){if(disposed||!IsHandleCreated)return;try{BeginInvoke((MethodInvoker)(()=>{if(!disposed&&!selectionQueued&&!ContainsFocus&&(list==null||!list.ContainsFocus))EndEdit();}));}catch(InvalidOperationException){}}
-        void OwnerDeactivated(object s,EventArgs e){EndEdit();}
-        void OwnerResized(object s,EventArgs e){EndEdit();}
-        void EndEdit(){
-            bool invalid=editing&&!String.IsNullOrWhiteSpace(input.Text);
-            if(editing)Commit("",true);else CloseList();
-            if(invalid)OnInvalid();
+        void QueueChoice(string value){
+            if(selectionQueued)return;
+            int generation=editGeneration;selectionQueued=true;
+            BeginInvoke((MethodInvoker)(()=>{try{if(!disposed&&editing&&generation==editGeneration)Choose(value);}finally{selectionQueued=false;}}));
+        }
+        void ChooseSelected(){if(list!=null&&list.SelectedIndex>=0&&list.SelectedIndex<matches.Length)QueueChoice(matches[list.SelectedIndex]);}
+        void LaterValidate(){
+            if(disposed||!editing||!IsHandleCreated)return;
+            int generation=editGeneration;
+            try{BeginInvoke((MethodInvoker)(()=>{if(!disposed&&editing&&generation==editGeneration&&!selectionQueued&&!input.Focused&&(list==null||!list.ContainsFocus))EndEdit(true);}));}catch(InvalidOperationException){}
+        }
+        void OwnerDeactivated(object s,EventArgs e){EndEdit(true);}
+        void OwnerResized(object s,EventArgs e){EndEdit(false);}
+        internal void EndEdit(bool warn){
+            if(!editing){CloseList();return;}
+            bool invalid=warn&&!String.IsNullOrWhiteSpace(input.Text);
+            FinishSearch();if(invalid)OnInvalid();
         }
         void CloseList(){
             if(filtering){Application.RemoveMessageFilter(this);filtering=false;}
@@ -317,10 +378,10 @@ namespace LoLReady {
             if(list!=null&&m.Msg==0x20A&&(list.RectangleToScreen(list.ClientRectangle).Contains(Cursor.Position)||RectangleToScreen(ClientRectangle).Contains(Cursor.Position))){list.Wheel(unchecked((short)((m.WParam.ToInt64()>>16)&0xffff)));return true;}
             if(list!=null&&(m.Msg==0x201||m.Msg==0x204||m.Msg==0x207||m.Msg==0xA1)){
                 Point p=Cursor.Position;
-                if(!RectangleToScreen(ClientRectangle).Contains(p)&&!list.RectangleToScreen(list.ClientRectangle).Contains(p))EndEdit();
+                if(!RectangleToScreen(ClientRectangle).Contains(p)&&!list.RectangleToScreen(list.ClientRectangle).Contains(p))EndEdit(true);
             }
             return false;
         }
-        protected override void Dispose(bool disposing){if(disposing){disposed=true;CloseList();}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){disposed=true;CloseList();tip.Dispose();}base.Dispose(disposing);}
     }
 }
