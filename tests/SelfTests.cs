@@ -140,6 +140,21 @@ namespace LoLReady {
                 Check(L.T("unknown-diagnostic-key")=="unknown-diagnostic-key","safe translation fallback");
             }
             L.Language="unknown";Check(L.Language=="en"&&L.T("Dashboard")=="Dashboard","invalid locale defaults to English");
+            var localeRoster=new Dictionary<string,int>{{"Yasuo",157},{"Yone",777}};
+            var englishNames=new Dictionary<int,string>{{157,"Yasuo"},{777,"Yone"}};
+            var japaneseNames=new Dictionary<int,string>{{157,"ヤスオ"},{777,"ヨネ"}};
+            Check(ChampionPreference.Token(new[]{157,0},new[]{"Old","Yone"},0)=="157"&&ChampionPreference.Token(null,new[]{"Yasuo"},0)=="Yasuo","preference IDs and legacy migration");
+            Check(ChampionPreference.Resolve("157",localeRoster)==157&&ChampionPreference.Resolve("999",localeRoster)==0&&ChampionPreference.Resolve("Yasuo",localeRoster)==157,"only roster IDs resolve");
+            Check(ChampionPreference.ResolveLegacy("ヤスオ",localeRoster,englishNames,japaneseNames)==157,"migrate localized saved name");
+            Check(ChampionPreference.ResolveLegacy("ヤスオ",localeRoster,englishNames,new Dictionary<int,string>{{157,"ヤスオ"},{777,"ヤスオ"}})==0,"ambiguous legacy name rejected");
+            Check(PortraitSource.Locale("ja")=="ja_JP"&&PortraitSource.Locale("ko")=="ko_KR"&&PortraitSource.Locale("zh-CN")=="zh_CN"&&PortraitSource.Locale("../bad")=="en_US","allowlisted CDN locales");
+            var testData=new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject("{\"data\":{\"Yasuo\":{\"key\":\"157\",\"name\":\"ヤスオ\"},\"Classic\":{\"key\":\"60157\",\"name\":\"ヤスオ\"}}}");
+            var translated=PortraitSource.ParseNames(testData);
+            Check(translated.Count==1&&translated[157]=="ヤスオ","official names by standard champion ID");
+            string[] tokens={"157","777"};
+            Func<string,string> jp=x=>japaneseNames[Int32.Parse(x)],en=x=>englishNames[Int32.Parse(x)];
+            Check(ChampionSearch.Find(tokens,"ヤス",false,jp,en,en).SequenceEqual(new[]{"157"})&&ChampionSearch.Find(tokens,"yas",false,jp,en,en).SequenceEqual(new[]{"157"}),"dual-language search returns same ID");
+            Check(ChampionSearch.Find(tokens,"unknown",false,jp,en,en).Length==0,"no invalid search result");
             Check(ChampionSearch.Find(names,"ya",false).SequenceEqual(new[]{"Yasuo"}),"search partial");
             Check(ChampionSearch.Find(names,"LI",false).SequenceEqual(new[]{"Lissandra"}),"search case insensitive");
             Check(ChampionSearch.Find(names,"zz",false).Length==0,"search no match");

@@ -15,6 +15,7 @@ namespace LoLReady {
         readonly Timer timer=new Timer{Interval=15};
         readonly Stopwatch clock=new Stopwatch();
         public Func<string,Image> PortraitProvider;
+        public Func<string,string> DisplayName;
         public Color Accent=Palette.Gold;
         public event Action<int> Chosen;
         public int Count{get{return items.Length;}}
@@ -63,7 +64,7 @@ namespace LoLReady {
                     if(i==selected)Palette.Rounded(e.Graphics,new Rectangle(5,y+8,3,RowHeight-16),2,Accent,Color.Transparent);
                 }
                 Image image=PortraitProvider==null?null:PortraitProvider(items[i]);Palette.Portrait(e.Graphics,new Rectangle(12,y+4,34,34),image,Accent);
-                TextRenderer.DrawText(e.Graphics,items[i],Font,new Rectangle(54,y,Math.Max(1,ContentWidth-58),RowHeight),i==selected?Accent:Palette.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics,DisplayName==null?items[i]:DisplayName(items[i]),Font,new Rectangle(54,y,Math.Max(1,ContentWidth-58),RowHeight),i==selected?Accent:Palette.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             }
             e.Graphics.Restore(prior);
             if(Limit>0){Palette.Rounded(e.Graphics,Track,5,Color.FromArgb(22,32,45),Color.Transparent);Palette.Rounded(e.Graphics,Thumb,5,dragging?Palette.Green:Color.FromArgb(85,110,131),Color.Transparent);}
