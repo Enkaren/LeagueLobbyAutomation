@@ -7,6 +7,12 @@
 
 **Supported interface languages:** English (default), [Türkçe](documentation/README.tr.md), Español, Português (Brasil), 한국어, Tiếng Việt, Polski, 简体中文, Deutsch, Français, 日本語. Language support does not imply compatibility with every regional client. Untranslated technical diagnostics use English.
 
+## Interface preview
+
+![LoL Ready v0.4.12 dashboard with champion preferences, automation switches, session overview and activity log](documentation/images/dashboard-v0.4.12.webp)
+
+*Development preview, v0.4.12. Riot ID redacted; all automation switches are off. Not a public release.*
+
 ## Features
 
 - Optional match acceptance, champion selection, lock-in and banning.

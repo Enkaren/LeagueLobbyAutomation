@@ -7,6 +7,14 @@
 
 Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır. Desteklenen arayüz dillerinin güncel listesi [ana README dosyasındadır](../README.md).
 
+## Arayüz önizlemesi
+
+![LoL Ready v0.4.12 kontrol paneli](images/dashboard-v0.4.12.webp)
+
+*v0.4.12 geliştirme önizlemesi. Riot ID gizlenmiştir; otomasyon seçeneklerinin tamamı kapalıdır. Herkese açık sürüm değildir.*
+
+## Özellikler
+
 - Otomatik maç kabulü, şampiyon seçimi, kilitleme ve ban seçenekleri.
 - Üçer seçim ve ban önceliği; şampiyon ID'si üzerinden yerel ayar kaydı. Eski isim tabanlı tercihler eşleştiğinde taşınır.
 - Tercihe tıklayıp ara ve listeden seç; aramadan seçmeden çıkarsan önceki tercih korunur. × düğmesi tercihi açıkça kaldırır. Riot Data Dragon üzerinden resmi yerelleştirilmiş şampiyon isimleri, İngilizce ve yerel isimlerle arama, akıcı kaydırma ve arka planda Riot Data Dragon üzerinden yüklenen portreler (önceki yama ve yerel istemci yedek kaynak). Portre sayacı ve yeniden yükleme seçeneği.
