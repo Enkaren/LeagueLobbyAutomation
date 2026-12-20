@@ -14,7 +14,7 @@ if not exist "%FX%\csc.exe" (
 )
 if exist test-result.txt del /q test-result.txt
 echo Building LoL Ready...
-"%FX%\csc.exe" /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /win32icon:assets\LoLReady.ico /out:LoLReady.new.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:"%FX%\System.Web.Extensions.dll" src\Core\Engine.cs src\Program.cs src\UI\Controls.cs src\Infrastructure\WindowsSupport.cs tests\SelfTests.cs src\UI\Localization.cs src\Infrastructure\GitUpdater.cs src\Infrastructure\DesktopIntegration.cs src\Infrastructure\PortraitSource.cs src\UI\ChampionList.cs src\UI\TrayToast.cs
+"%FX%\csc.exe" /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /win32icon:assets\LoLReady.ico /resource:assets\LoLReady.ico,LoLReady.Brand.ico /out:LoLReady.new.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:"%FX%\System.Web.Extensions.dll" src\Core\Engine.cs src\Program.cs src\UI\Controls.cs src\Infrastructure\WindowsSupport.cs tests\SelfTests.cs src\UI\Localization.cs src\Infrastructure\GitUpdater.cs src\Infrastructure\DesktopIntegration.cs src\Infrastructure\PortraitSource.cs src\UI\ChampionList.cs src\UI\TrayToast.cs
 if errorlevel 1 goto compilefailed
 echo Running self-tests...
 start "" /wait "%~dp0..\LoLReady.new.exe" --self-test

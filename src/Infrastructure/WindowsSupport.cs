@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -75,11 +77,23 @@ namespace LoLReady {
         readonly HashSet<int> queued=new HashSet<int>(),prequeued=new HashSet<int>(),inFlight=new HashSet<int>(),ready=new HashSet<int>();
         readonly Dictionary<int,DateTime> failures=new Dictionary<int,DateTime>();
         readonly Dictionary<int,Bitmap> images=new Dictionary<int,Bitmap>();
-        readonly PortraitSource fallback=new PortraitSource();
+        readonly Func<int,byte[]> publicSource,localSource;
+        readonly object logGate=new object();
         volatile Lcu client;
         volatile bool stopped;
-        public PortraitCache(string cacheFolder=null){folder=cacheFolder??Path.Combine(Storage.Folder,"portraits");for(int i=0;i<4;i++){var thread=new Thread(Work){IsBackground=true,Name="LoL Ready portraits "+i};thread.Start();}}
+        public PortraitCache(string cacheFolder=null,Func<int,byte[]> publicLoader=null,Func<int,byte[]> localLoader=null){folder=cacheFolder??Path.Combine(Storage.Folder,"portraits");publicSource=publicLoader??new Func<int,byte[]>(new PortraitSource().Get);localSource=localLoader;for(int i=0;i<4;i++){var thread=new Thread(Work){IsBackground=true,Name="LoL Ready portraits "+i};thread.Start();}}
         public void SetClient(Lcu value){client=value;lock(gate){failures.Clear();Monitor.PulseAll(gate);}}
+        public int CountReady(IEnumerable<int> ids){lock(gate)return ids.Distinct().Count(id=>ready.Contains(id));}
+        public void RetryMissing(IEnumerable<int> ids){lock(gate){foreach(int id in ids)failures.Remove(id);}Prefetch(ids);}
+        void Diagnostic(int id,string source,Exception ex){
+            try{lock(logGate){
+                Directory.CreateDirectory(folder);string path=Path.Combine(folder,"portrait-errors.log");
+                if(File.Exists(path)&&new FileInfo(path).Length>131072)File.Delete(path);
+                var web=ex as WebException;
+                string reason=ex==null?"No image":ex.GetType().Name+(web==null?"":" "+web.Status);
+                File.AppendAllText(path,DateTime.Now.ToString("s")+" id="+id+" "+source+" "+reason+Environment.NewLine);
+            }}catch{}
+        }
         public void Prefetch(IEnumerable<int> ids){
             lock(gate){foreach(int id in ids){DateTime until;if(id>0&&!ready.Contains(id)&&!inFlight.Contains(id)&&!queued.Contains(id)&&(!failures.TryGetValue(id,out until)||until<=DateTime.UtcNow)&&prequeued.Add(id))background.Enqueue(id);}Monitor.PulseAll(gate);}
         }
@@ -106,17 +120,23 @@ namespace LoLReady {
             int id;
             while(Take(out id)){
                 Bitmap bitmap=null;
+                string path=Path.Combine(folder,id+".png");byte[] raw=null;
                 try{
-                    string path=Path.Combine(folder,id+".png");byte[] raw=null;
-                    if(File.Exists(path)&&new FileInfo(path).Length<=524288)raw=File.ReadAllBytes(path);
-                    if(raw!=null)try{bitmap=Decode(raw);}catch{try{File.Delete(path);}catch{}}
-                    if(bitmap==null){
-                        try{raw=fallback.Get(id);if(raw!=null)bitmap=Decode(raw);}catch{}
-                        var current=client;
-                        if(bitmap==null&&current!=null)try{raw=current.ChampionPortrait(id);bitmap=Decode(raw);}catch{}
-                        if(bitmap!=null)try{Directory.CreateDirectory(folder);File.WriteAllBytes(path,raw);}catch{}
+                    if(File.Exists(path)){
+                        if(new FileInfo(path).Length>524288)throw new InvalidDataException("Cached asset too large.");
+                        raw=File.ReadAllBytes(path);bitmap=Decode(raw);
                     }
-                }catch{}
+                }catch(Exception ex){Diagnostic(id,"cache",ex);try{File.Delete(path);}catch{}}
+                if(bitmap==null){
+                    try{raw=publicSource(id);if(raw!=null)bitmap=Decode(raw);else Diagnostic(id,"Riot CDN",null);}
+                    catch(Exception ex){Diagnostic(id,"Riot CDN",ex);}
+                    var current=client;
+                    if(bitmap==null&&(localSource!=null||current!=null)){
+                        try{raw=localSource!=null?localSource(id):current.ChampionPortrait(id);if(raw!=null)bitmap=Decode(raw);else Diagnostic(id,"LCU",null);}
+                        catch(Exception ex){Diagnostic(id,"LCU",ex);}
+                    }
+                    if(bitmap!=null)try{Directory.CreateDirectory(folder);File.WriteAllBytes(path,raw);}catch(Exception ex){Diagnostic(id,"cache write",ex);}
+                }
                 lock(gate){
                     inFlight.Remove(id);
                     if(stopped){if(bitmap!=null)bitmap.Dispose();break;}

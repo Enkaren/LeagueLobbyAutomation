@@ -124,7 +124,7 @@ namespace LoLReady {
     }
     internal sealed class BrandMark : Control {
         readonly Icon mark;
-        public BrandMark(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);try{mark=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}}
+        public BrandMark(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);try{mark=DesktopIntegration.LoadBrandIcon(32);}catch{}}
         protected override void OnPaint(PaintEventArgs e){
             e.Graphics.Clear(Palette.Bg);if(mark!=null)e.Graphics.DrawIcon(mark,new Rectangle(12,Math.Max(1,(Height-32)/2),32,32));
         }
@@ -145,14 +145,10 @@ namespace LoLReady {
             int x=Width/2,y=Height/2;
             using(var pen=new Pen(Palette.Text,1.4F)){
                 if(Glyph=="close"){e.Graphics.DrawLine(pen,x-5,y-5,x+5,y+5);e.Graphics.DrawLine(pen,x+5,y-5,x-5,y+5);}
-                else if(Glyph=="gear"){
-                    var teeth=new PointF[32];
-                    for(int i=0;i<32;i++){
-                        double a=(i/4*4+i%4)*Math.PI/16-Math.PI/2;
-                        float r=(i%4==1||i%4==2)?10f:7.5f;
-                        teeth[i]=new PointF(x+(float)Math.Cos(a)*r,y+(float)Math.Sin(a)*r);
-                    }
-                    pen.LineJoin=LineJoin.Round;e.Graphics.DrawPolygon(pen,teeth);e.Graphics.DrawEllipse(pen,x-3,y-3,6,6);
+                else if(Glyph=="refresh"){
+                    pen.Width=1.7f;pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
+                    e.Graphics.DrawArc(pen,x-8,y-8,16,16,35,295);
+                    e.Graphics.DrawLines(pen,new[]{new PointF(x+7.5f,y-9),new PointF(x+7.5f,y-3.5f),new PointF(x+2,y-3.5f)});
                     if(HasUpdate)using(var b=new SolidBrush(Palette.Green))e.Graphics.FillEllipse(b,x+8,y-10,6,6);
                 }
                 else if(Glyph=="min")e.Graphics.DrawLine(pen,x-6,y+3,x+6,y+3);

@@ -52,6 +52,8 @@ namespace LoLReady {
         readonly Dictionary<string,bool> toggles=new Dictionary<string,bool>{{"accept",false},{"pick",false},{"lock",false},{"ban",false}};
         readonly Label connection,phase,acceptCount,pickCount,lockCount,banCount,saveLabel,activeCount;
         PortraitCache portraits;
+        Label portraitStatus;
+        Button retryPortraits;
         readonly ListBox logs;
         readonly Saved saved;
         Options options=new Options();
@@ -86,7 +88,7 @@ namespace LoLReady {
             Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815; MinimumSize=new Size(1010,755);
             AutoScaleMode=AutoScaleMode.None;
             BackColor=Bg; ForeColor=TextColor; Font=new Font("Segoe UI",10F); StartPosition=FormStartPosition.CenterScreen;
-            ShowIcon=true;ShowInTaskbar=true;try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
+            ShowIcon=true;ShowInTaskbar=true;try{Icon=DesktopIntegration.LoadBrandIcon(32);}catch{}
             saved=Storage.Load(Storage.FileName);L.Turkish=saved.Language=="tr";
             var outer=new TableLayoutPanel {Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(24,9,24,15),ColumnCount=1,RowCount=3};
             outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -112,7 +114,7 @@ namespace LoLReady {
             var closeButton=new ChromeButton{Glyph="close",IsClose=true,Dock=DockStyle.Right,Width=47,AccessibleName=L.T("Close")};
             maximizeButton=new ChromeButton{Glyph="max",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Maximize or restore")};
             var minimizeButton=new ChromeButton{Glyph="min",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Minimize")};
-            updateButton=new ChromeButton{Glyph="gear",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Check updates"),Tag="Check updates"};updateButton.Click+=(s,e)=>CheckUpdates(true);updateTip.SetToolTip(updateButton,L.T("Check updates"));
+            updateButton=new ChromeButton{Glyph="refresh",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Check updates"),Tag="Check updates"};updateButton.Click+=(s,e)=>CheckUpdates(true);updateTip.SetToolTip(updateButton,L.T("Check updates"));
             closeButton.Tag="Close";maximizeButton.Tag="Maximize or restore";minimizeButton.Tag="Minimize";
             closeButton.Click+=(s,e)=>Close();maximizeButton.Click+=(s,e)=>QueueMaximize();minimizeButton.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
             foreach(Control c in new Control[]{chrome,mark,title}){c.MouseDown+=TitleDown;c.MouseMove+=TitleMove;c.MouseUp+=TitleUp;c.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)QueueMaximize();};}
@@ -141,7 +143,15 @@ namespace LoLReady {
             preferences.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
             preferences.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             preferences.RowStyles.Add(new RowStyle(SizeType.Absolute,25));
-            preferences.Controls.Add(LocalLabel("Champion preferences",TextColor,12,true),0,0);
+            var prefHeader=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty};
+            prefHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            prefHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
+            prefHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,112));
+            prefHeader.Controls.Add(LocalLabel("Champion preferences",TextColor,12,true),0,0);
+            portraitStatus=LabelOf("",Muted,9,false);portraitStatus.TextAlign=ContentAlignment.MiddleRight;prefHeader.Controls.Add(portraitStatus,1,0);
+            retryPortraits=LocalButton("Retry images");retryPortraits.Font=new Font("Segoe UI",9F);retryPortraits.Visible=false;
+            retryPortraits.Click+=(s,e)=>{if(portraits!=null){portraits.RetryMissing(champIds.Values);RefreshPortraits();}};
+            prefHeader.Controls.Add(retryPortraits,2,0);preferences.Controls.Add(prefHeader,0,0);
             var columns=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             columns.Controls.Add(PrefColumn("PICK",picks,saved.Picks,Palette.Gold),0,0);
@@ -191,7 +201,7 @@ namespace LoLReady {
             portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
-            Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);updateTimer.Start();};
+            Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);updateTimer.Start();};
             updateTimer.Tick+=(s,e)=>CheckUpdates(false);
             SetupTray();
             restoreTimer.Interval=250;restoreTimer.Tick+=(s,e)=>{if(restoreEvent.WaitOne(0))RestoreWindow();};restoreTimer.Start();
@@ -223,7 +233,7 @@ namespace LoLReady {
                     bool requested=manualRequested;manualRequested=false;checkingUpdate=false;
                     if(info==null){SetUpdate(pendingUpdate==null?"Check updates":"Update available");if(requested&&Visible)ShowUpdatePanel(L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),null);return;}
                     pendingUpdate=info.Available?info:null;SetUpdate(info.Available?"Update available":"Check updates");
-                    // Scheduled checks only update the gear indicator, never activate a window or install.
+                    // Scheduled checks only update the refresh indicator, never activate a window or install.
                     if(!requested||!Visible)return;
                     if(!info.Available){ShowUpdatePanel(L.T("You are up to date."),null);return;}
                     OfferUpdate(info);
@@ -313,7 +323,7 @@ namespace LoLReady {
                 foreach(var row in switches.Values){var keys=(string[])row.Tag;row.Text=L.T(keys[0]);row.Subtitle=L.T(keys[1]);row.AccessibleName=row.Text;row.Invalidate();}
                 for(int i=0;i<3;i++){picks[i].AccessibleName=L.T("PICK")+" "+(i+1);bans[i].AccessibleName=L.T("BAN")+" "+(i+1);picks[i].RefreshLanguage();bans[i].RefreshLanguage();}
                 foreach(var control in Controls.Cast<Control>().SelectMany(Descendants).OfType<ChromeButton>())if(control.Tag is string)control.AccessibleName=L.T((string)control.Tag);
-                RefreshStatus();RefreshToggle();SetSave(saveKey);SetUpdate(updateKey);logs.Invalidate();
+                RefreshStatus();RefreshToggle();SetSave(saveKey);SetUpdate(updateKey);RefreshPortraits();logs.Invalidate();
                 trayMenu.Items[0].Text=L.T("Open dashboard");trayMenu.Items[1].Text=L.T("Stop all");trayMenu.Items[3].Text=L.T("Exit application");
             }finally{ResumeLayout(true);}
             Persist();
@@ -462,7 +472,15 @@ namespace LoLReady {
         bool EnabledNow(string key){lock(gate){if(stop.WaitOne(0))return false;return key=="accept"?options.Accept:key=="pick"?options.Pick:key=="lock"?options.Lock:options.Ban;}}
         string ChampName(int id){lock(gate){string n;return champNames.TryGetValue(id,out n)?n:id.ToString();}}
         Image GetPortrait(string name){int id;return portraits!=null&&champIds.TryGetValue(name,out id)?portraits.Get(id):null;}
-        void RefreshPortraits(){foreach(var box in picks.Concat(bans))if(box!=null)box.RefreshPortrait();}
+        void RefreshPortraits(){
+            foreach(var box in picks.Concat(bans))if(box!=null)box.RefreshPortrait();
+            if(portraits==null||portraitStatus==null)return;
+            int total=champIds.Values.Distinct().Count(),count=portraits.CountReady(champIds.Values);
+            string value=total==0?"":L.T("Images")+" "+count+"/"+total;
+            if(portraitStatus.Text!=value)portraitStatus.Text=value;
+            portraitStatus.ForeColor=total>0&&count==total?Green:Muted;
+            retryPortraits.Visible=total>0&&count<total;
+        }
         void ApplyRoster(Dictionary<string,int> roster){
             loading=true;champIds.Clear();foreach(var kv in roster)if(kv.Value>0&&kv.Value<100000&&!String.IsNullOrWhiteSpace(kv.Key))champIds[kv.Key]=kv.Value;
             lock(gate){champNames.Clear();foreach(var kv in champIds)champNames[kv.Value]=kv.Key;}

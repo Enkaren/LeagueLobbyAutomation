@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 — Preview
+
+- Use one embedded brand icon for the title bar, taskbar and tray, and notify Explorer after startup to refresh executable icons.
+- Replace the update gear with a circular refresh arrow; retain the update indicator.
+- Retry missing Data Dragon assets against recent patch builds, close failed HTTP responses, and allow longer image request timeouts.
+- Repair corrupt portrait cache entries, show a roster image count and provide a manual retry action; record safe local diagnostics.
+- Add deterministic regression tests for the embedded icon, corrupt cache repair, local fallback and missing Malzahar asset fallback.
+
 ## 0.4.1 — Preview
 
 - Center modeless settings windows within the owner's monitor work area.

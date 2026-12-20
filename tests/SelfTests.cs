@@ -45,6 +45,33 @@ namespace LoLReady {
                     Check(portraitCache.Get(157)!=null,"cached portrait published before window creation");
                 }
             }finally{Directory.Delete(cache,true);}
+            using(var icon=DesktopIntegration.LoadBrandIcon(32))Check(icon.Width==32&&icon.Height==32,"embedded brand icon");
+            string repair=Path.Combine(Path.GetTempPath(),"LoLReady-repair-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(repair);
+            try{
+                byte[] image;
+                using(var bitmap=new System.Drawing.Bitmap(16,16))using(var stream=new MemoryStream()){
+                    bitmap.Save(stream,System.Drawing.Imaging.ImageFormat.Png);image=stream.ToArray();
+                }
+                File.WriteAllText(Path.Combine(repair,"90.png"),"corrupt");
+                int attempts=0;
+                using(var portraitCache=new PortraitCache(repair,id=>{System.Threading.Interlocked.Increment(ref attempts);throw new IOException("simulated CDN failure");},id=>image)){
+                    portraitCache.RetryMissing(new[]{90});
+                    var until=DateTime.UtcNow.AddSeconds(5);
+                    while(portraitCache.Get(90)==null&&DateTime.UtcNow<until)System.Threading.Thread.Sleep(20);
+                    Check(portraitCache.Get(90)!=null&&portraitCache.CountReady(new[]{90,90})==1&&attempts==1,"corrupt cache repaired from local fallback");
+                    Check(File.ReadAllBytes(Path.Combine(repair,"90.png")).SequenceEqual(image),"repaired asset persisted");
+                }
+                Check(File.ReadAllText(Path.Combine(repair,"portrait-errors.log")).Contains("id=90 Riot CDN IOException"),"safe diagnostic");
+                var source=new PortraitSource((path,limit)=>{
+                    if(path=="/api/versions.json")return System.Text.Encoding.UTF8.GetBytes("[\"16.24.1\",\"16.23.1\"]");
+                    if(path.EndsWith("champion.json"))return System.Text.Encoding.UTF8.GetBytes("{\"data\":{\"Malzahar\":{\"key\":\"90\",\"image\":{\"full\":\"Malzahar.png\"}}}}");
+                    if(path.Contains("16.24.1"))throw new FileNotFoundException();
+                    if(path=="/cdn/16.23.1/img/champion/Malzahar.png")return image;
+                    throw new Exception("Unexpected CDN path.");
+                });
+                Check(source.Get(90).SequenceEqual(image),"missing current champion image falls back to previous patch");
+            }finally{Directory.Delete(repair,true);}
             Check(GitUpdater.NeedsRebuild("0.4.0","0.3.9"),"source ahead of executable");
             Check(!GitUpdater.NeedsRebuild("0.4.0","0.4.0")&&!GitUpdater.NeedsRebuild("0.3.9","0.4.0"),"do not rebuild same or older versions");
             Check(GitUpdater.ValidPlan(new string('a',40),new string('a',40),"0.4.0","0.3.9"),"same commit repair allowed for older executable");

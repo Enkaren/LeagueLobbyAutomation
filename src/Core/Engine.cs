@@ -77,7 +77,7 @@ namespace LoLReady {
             foreach(string path in candidates.Where(x=>!String.IsNullOrEmpty(x)).Distinct()){
                 try{
                     var req=(HttpWebRequest)WebRequest.Create("https://127.0.0.1:"+port+path);
-                    req.Method="GET";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=1500;req.ReadWriteTimeout=1500;
+                    req.Method="GET";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=3500;req.ReadWriteTimeout=3500;
                     req.ServerCertificateValidationCallback=(s,c,ch,e)=>true;req.Headers[HttpRequestHeader.Authorization]=authorization;req.Accept="image/png,image/jpeg,image/*";
                     using(var response=(HttpWebResponse)req.GetResponse()){
                         if((int)response.StatusCode!=200||response.ContentLength>524288)continue;
@@ -88,6 +88,7 @@ namespace LoLReady {
                         }
                     }
                 }catch(WebException ex){if(ex.Response!=null)ex.Response.Close();}
+                catch(IOException){}
             }
             throw new IOException("Portrait unavailable");
         }
