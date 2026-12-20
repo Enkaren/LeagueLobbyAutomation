@@ -1,5 +1,8 @@
 # LeagueLobbyAutomation
 
+> [!WARNING]
+> **Early development — Riot Games review pending submission.** This experimental prototype is not ready for public use and has not been approved by Riot Games. A product review request is being prepared. Automated lobby actions may violate Riot policies and may result in account penalties. Do not use this prototype on live accounts or redistribute it while review is outstanding. No public release has been authorized.
+
 **LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
 
 [Turkish documentation](README.tr.md)
@@ -13,7 +16,7 @@
 - Native Windows folder picker, connection status and activity log.
 - Background operation while minimized; closing the window stops automation.
 
-## Getting started
+## Developer-only build (not a public release)
 
 Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot and required for checkout updates.
 

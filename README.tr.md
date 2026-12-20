@@ -1,5 +1,8 @@
 # LeagueLobbyAutomation (LoL Ready)
 
+> [!WARNING]
+> **Erken geliştirme — Riot Games inceleme başvurusu hazırlanıyor.** Bu deneysel prototip genel kullanıma hazır değildir ve Riot Games onayı almamıştır. Otomatik lobi işlemleri Riot politikalarına aykırı olabilir ve hesap yaptırımlarına yol açabilir. İnceleme tamamlanana kadar canlı hesaplarda kullanmayın veya dağıtmayın. Herkese açık sürüm onaylanmamıştır.
+
 [English](README.md)
 
 Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır.
