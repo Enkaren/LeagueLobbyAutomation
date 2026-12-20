@@ -16,13 +16,16 @@ namespace LoLReady {
         public string Path {get;set;}
         public string Language {get;set;}
         public bool CloseToTray {get;set;}
-        public Saved(){Picks=new string[3];Bans=new string[3];Path="";Language="en";}
+        public bool TrayPreferenceInitialized {get;set;}
+        public Saved(){Picks=new string[3];Bans=new string[3];Path="";Language="en";CloseToTray=true;TrayPreferenceInitialized=true;}
     }
     public static class Storage {
         public static readonly string Folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LoLReady");
         public static readonly string FileName=System.IO.Path.Combine(Folder,"preferences.json");
         public static Saved Load(string file) {
-            try { return new JavaScriptSerializer().Deserialize<Saved>(File.ReadAllText(file)) ?? new Saved(); }
+            try { var serializer=new JavaScriptSerializer();string raw=File.ReadAllText(file);var saved=serializer.Deserialize<Saved>(raw)??new Saved();
+                if(!Json.Obj(serializer.DeserializeObject(raw)).ContainsKey("TrayPreferenceInitialized"))saved.CloseToTray=true;
+                saved.TrayPreferenceInitialized=true;return saved; }
             catch {return new Saved();}
         }
         public static void Save(string file,Saved saved) {
@@ -54,12 +57,18 @@ namespace LoLReady {
         Options options=new Options();
         int accepted,picked,locked,banned;
         bool loading=true,closing=false,selectionWarning=false,checkingUpdate=false;
-        Button updateButton;
+        ChromeButton updateButton;
+        readonly ToolTip updateTip=new ToolTip();
+        readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=300000};
+        bool manualRequested;UpdateInfo pendingUpdate;
+        Form settingsWindow,pathWindow,updatePrompt;
+        TrayToast toast;
         NotifyIcon trayIcon;
         ContextMenuStrip trayMenu;
         readonly System.Windows.Forms.Timer restoreTimer=new System.Windows.Forms.Timer();
-        bool forceExit,settingsOpen;
-        readonly System.Windows.Forms.Timer portraitRetry=new System.Windows.Forms.Timer{Interval=2500};
+        bool forceExit;
+        DateTime nextPrefetch=DateTime.MinValue;
+        readonly System.Windows.Forms.Timer portraitRetry=new System.Windows.Forms.Timer{Interval=500};
         string saveKey="Search and choose champions. Preferences are saved automatically.",updateKey="Check updates",statusKey="Looking for client",phaseKey="Waiting";
         bool connectedNow;
         readonly Dictionary<Control,string> localized=new Dictionary<Control,string>();
@@ -85,24 +94,25 @@ namespace LoLReady {
             windowLayout.RowStyles.Add(new RowStyle(SizeType.Absolute,49));
             windowLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             outer.Margin=Padding.Empty;windowLayout.Controls.Add(outer,0,1);Controls.Add(windowLayout);
-            var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0,0,0,8)};
-            header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,175));
+            var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,8)};
+            header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));
             var brand=LocalLabel("Dashboard",TextColor,23,true);brand.Dock=DockStyle.Fill;brand.TextAlign=ContentAlignment.MiddleLeft;
             connection=LabelOf(L.T("●  Looking for client"),Muted,10,true);connection.Dock=DockStyle.Fill;connection.TextAlign=ContentAlignment.MiddleCenter;
             activeCount=LabelOf(L.T("0 / 4 active"),Muted,10,true);activeCount.TextAlign=ContentAlignment.MiddleCenter;
             var activeChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,10,0,10),Padding=new Padding(6)};activeChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));activeChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));activeChip.Controls.Add(activeCount,0,0);
             var connectionChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,10,0,10),Padding=new Padding(6)};connectionChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));connectionChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));connectionChip.Controls.Add(connection,0,0);
-            header.Controls.Add(brand,0,0);header.Controls.Add(activeChip,1,0);header.Controls.Add(connectionChip,2,0);updateButton=MakeButton(L.T("Check updates"));updateButton.Margin=new Padding(8,10,0,10);updateButton.Click+=(s,e)=>CheckUpdates(true);header.Controls.Add(updateButton,3,0);outer.Controls.Add(header,0,0);
+            header.Controls.Add(brand,0,0);header.Controls.Add(activeChip,1,0);header.Controls.Add(connectionChip,2,0);outer.Controls.Add(header,0,0);
             var chrome=new Panel{Dock=DockStyle.Top,Height=49,BackColor=Bg};
             var mark=new BrandMark{Dock=DockStyle.Left,Width=52};
             var title=LabelOf("LoL Ready   ·   v"+GitUpdater.Version,TextColor,11,true);title.Dock=DockStyle.Fill;
             var closeButton=new ChromeButton{Glyph="close",IsClose=true,Dock=DockStyle.Right,Width=47,AccessibleName=L.T("Close")};
             maximizeButton=new ChromeButton{Glyph="max",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Maximize or restore")};
             var minimizeButton=new ChromeButton{Glyph="min",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Minimize")};
+            updateButton=new ChromeButton{Glyph="gear",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Check updates"),Tag="Check updates"};updateButton.Click+=(s,e)=>CheckUpdates(true);updateTip.SetToolTip(updateButton,L.T("Check updates"));
             closeButton.Tag="Close";maximizeButton.Tag="Maximize or restore";minimizeButton.Tag="Minimize";
             closeButton.Click+=(s,e)=>Close();maximizeButton.Click+=(s,e)=>QueueMaximize();minimizeButton.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
             foreach(Control c in new Control[]{chrome,mark,title}){c.MouseDown+=TitleDown;c.MouseMove+=TitleMove;c.MouseUp+=TitleUp;c.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)QueueMaximize();};}
-            chrome.Controls.Add(title);chrome.Controls.Add(mark);chrome.Controls.Add(minimizeButton);chrome.Controls.Add(maximizeButton);chrome.Controls.Add(closeButton);
+            chrome.Controls.Add(title);chrome.Controls.Add(mark);chrome.Controls.Add(updateButton);chrome.Controls.Add(minimizeButton);chrome.Controls.Add(maximizeButton);chrome.Controls.Add(closeButton);
             chrome.Dock=DockStyle.Fill;chrome.Margin=Padding.Empty;windowLayout.Controls.Add(chrome,0,0);
             Resize+=(s,e)=>{maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();};
 
@@ -174,39 +184,56 @@ namespace LoLReady {
             var halt=LocalButton("Stop all");halt.ForeColor=Color.FromArgb(255,190,194);halt.Click+=(s,e)=>DisableAll();footer.Controls.Add(halt,3,0);
             outer.Controls.Add(footer,0,2);
             saveTimer.Interval=400;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Persist();};
-            portraits=new PortraitCache(UI,RefreshPortraits);portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();};portraitRetry.Start();
+            portraits=new PortraitCache(UI,()=>{});portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
-            Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);};
+            Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);updateTimer.Start();};
+            updateTimer.Tick+=(s,e)=>CheckUpdates(false);
             SetupTray();
             restoreTimer.Interval=250;restoreTimer.Tick+=(s,e)=>{if(restoreEvent.WaitOne(0))RestoreWindow();};restoreTimer.Start();
             FormClosing+=(s,e)=>{
                 if(DesktopIntegration.ShouldHideOnClose(e.CloseReason,saved.CloseToTray,forceExit)){
-                    e.Cancel=true;saveTimer.Stop();Persist();Hide();ShowInTaskbar=false;
+                    e.Cancel=true;saveTimer.Stop();Persist();
+                    if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();if(updatePrompt!=null)updatePrompt.Close();
+                    var area=Screen.FromControl(this).WorkingArea;Hide();ShowInTaskbar=false;
+                    ShowToast(L.T("Still running"),L.T("LoL Ready is still running in the system tray. Click its icon to reopen."),area);
                     return;
                 }
-                closing=true;stop.Set();restoreTimer.Stop();restoreTimer.Dispose();portraitRetry.Stop();portraitRetry.Dispose();saveTimer.Stop();Persist();
+                closing=true;stop.Set();restoreTimer.Stop();restoreTimer.Dispose();updateTimer.Stop();updateTimer.Dispose();updateTip.Dispose();if(toast!=null)toast.Close();portraitRetry.Stop();portraitRetry.Dispose();saveTimer.Stop();Persist();
                 trayIcon.Visible=false;trayIcon.Dispose();trayMenu.Dispose();
                 if(portraits!=null)portraits.Dispose();
             };
         }
+        void ShowToast(string title,string message,Rectangle area){
+            if(toast!=null&&!toast.IsDisposed)toast.Close();
+            toast=new TrayToast(title,message,area);toast.Show();
+        }
         void CheckUpdates(bool manual){
-            if(checkingUpdate||closing)return;
-            checkingUpdate=true;updateButton.Enabled=false;SetUpdate("Checking…");
+            if(closing)return;
+            if(checkingUpdate){if(manual)manualRequested=true;return;}
+            if(manual&&pendingUpdate!=null){OfferUpdate(pendingUpdate);return;}
+            checkingUpdate=true;manualRequested=manual;SetUpdate("Checking…");
             var thread=new Thread(()=>{
                 UpdateInfo info=null;try{info=GitUpdater.Check();}catch(Exception){}
                 UI(()=>{
-                    checkingUpdate=false;updateButton.Enabled=true;SetUpdate("Check updates");
-                    if(info==null){if(manual)SilentDialog.Show(this,L.T("Software update"),L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."));return;}
-                    if(!info.Available){if(manual)SilentDialog.Show(this,L.T("Software update"),L.T("You are up to date."));return;}
-                    SetUpdate("Update available");
-                    if(!Visible||settingsOpen)return;
-                    string detail=String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version;
-                    if(!SilentDialog.Show(this,L.T("Software update"),L.T("A new update is available:")+" "+detail+Environment.NewLine+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),true))return;
-                    try{DisableAll();Persist();GitUpdater.Launch(info);forceExit=true;Close();}
-                    catch(Exception){SilentDialog.Show(this,L.T("Software update"),L.T("Could not launch the updater. Close the app and run Update.bat."));}
+                    bool requested=manualRequested;manualRequested=false;checkingUpdate=false;
+                    if(info==null){SetUpdate(pendingUpdate==null?"Check updates":"Update available");if(requested&&Visible)ShowToast(L.T("Software update"),L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),Screen.FromControl(this).WorkingArea);return;}
+                    pendingUpdate=info.Available?info:null;SetUpdate(info.Available?"Update available":"Check updates");
+                    // Scheduled checks only update the gear indicator, never activate a window or install.
+                    if(!requested||!Visible)return;
+                    if(!info.Available){ShowToast(L.T("Software update"),L.T("You are up to date."),Screen.FromControl(this).WorkingArea);return;}
+                    OfferUpdate(info);
                 });
             }){IsBackground=true,Name="Update check"};thread.Start();
+        }
+        void OfferUpdate(UpdateInfo info){
+            if(updatePrompt!=null&&!updatePrompt.IsDisposed){updatePrompt.Activate();return;}
+            string detail=String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version;
+            updatePrompt=SilentDialog.Open(this,L.T("Software update"),L.T("A new update is available:")+" "+detail+Environment.NewLine+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),()=>{
+                try{DisableAll();Persist();GitUpdater.Launch(info);forceExit=true;Close();}
+                catch(Exception){ShowToast(L.T("Software update"),L.T("Could not launch the updater. Close the app and run Update.bat."),Screen.FromControl(this).WorkingArea);}
+            });
+            updatePrompt.FormClosed+=(s,e)=>updatePrompt=null;
         }
         void TitleDown(object sender,MouseEventArgs e){
             if(e.Button!=MouseButtons.Left)return;
@@ -243,7 +270,7 @@ namespace LoLReady {
         }
         Label LocalLabel(string key,Color color,float size,bool bold){var label=LabelOf(L.T(key),color,size,bold);localized[label]=key;return label;}
         Button LocalButton(string key){var button=MakeButton(L.T(key));localized[button]=key;return button;}
-        void SetUpdate(string key){updateKey=key;updateButton.Text=L.T(key);}
+        void SetUpdate(string key){updateKey=key;updateButton.HasUpdate=key=="Update available";updateButton.AccessibleName=L.T(key);updateTip.SetToolTip(updateButton,L.T(key));updateButton.Invalidate();}
         void SetSave(string key){saveKey=key;saveLabel.Text=L.T(key);}
         void RefreshStatus(){connection.Text="●  "+L.T(statusKey);connection.ForeColor=connectedNow?Green:Muted;phase.Text=L.T(phaseKey);}
         void ApplyLanguage(string language){
@@ -310,17 +337,17 @@ namespace LoLReady {
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(L.T("Exit application"),null,(s,e)=>{forceExit=true;Close();});
             trayIcon=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="LoL Ready",ContextMenuStrip=trayMenu,Visible=saved.CloseToTray};
-            trayIcon.DoubleClick+=(s,e)=>RestoreWindow();
+            trayIcon.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)RestoreWindow();};
         }
         void RestoreWindow(){
             if(closing)return;
-            ShowInTaskbar=true;Show();
+            if(toast!=null&&!toast.IsDisposed)toast.Close();ShowInTaskbar=true;Show();
             if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
             Activate();
         }
         void ChooseSettings(){
-            settingsOpen=true;
-            try{using(var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(530,360),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font}){
+            if(settingsWindow!=null&&!settingsWindow.IsDisposed){settingsWindow.Activate();return;}
+            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(530,360),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(22,14,22,14)};
                 foreach(int height in new[]{44,76,32,58,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
                 var heading=LabelOf(L.T("Settings"),TextColor,17,true);shell.Controls.Add(heading,0,0);
@@ -336,28 +363,28 @@ namespace LoLReady {
                 shell.Controls.Add(start,0,3);shell.Controls.Add(tray,0,4);
                 var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
                 var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.Size=new Size(112,36);ok.ForeColor=Green;
-                var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.Size=new Size(112,36);cancel.DialogResult=DialogResult.Cancel;
+                var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.Size=new Size(112,36);cancel.Click+=(s,e)=>dialog.Close();
                 actions.Controls.Add(ok);actions.Controls.Add(cancel);shell.Controls.Add(actions,0,5);
                 Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");en.ForeColor=L.Turkish?Muted:Green;tr.ForeColor=L.Turkish?Green:Muted;
                     start.Text=L.T("Start with Windows");start.Subtitle=L.T("Launch at sign-in");tray.Text=L.T("Close to system tray");tray.Subtitle=L.T("Keep running when the window closes");start.AccessibleName=start.Text;tray.AccessibleName=tray.Text;start.Invalidate();tray.Invalidate();ok.Text=L.T("Save");cancel.Text=L.T("Cancel");};
                 en.Click+=(s,e)=>{ApplyLanguage("en");refresh();};tr.Click+=(s,e)=>{ApplyLanguage("tr");refresh();};refresh();
                 ok.Click+=(s,e)=>{
                     try{if(startupReadable&&start.Active!=starts)DesktopIntegration.SetStartup(start.Active);}
-                    catch{SilentDialog.Show(dialog,L.T("Settings"),L.T("Startup setting could not be changed."));return;}
-                    saved.CloseToTray=tray.Active;trayIcon.Visible=saved.CloseToTray;Persist();dialog.DialogResult=DialogResult.OK;
+                    catch{ShowToast(L.T("Settings"),L.T("Startup setting could not be changed."),Screen.FromControl(dialog).WorkingArea);return;}
+                    saved.CloseToTray=tray.Active;trayIcon.Visible=saved.CloseToTray;Persist();dialog.Close();
                 };
-                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.ShowDialog(this);
-            }}finally{settingsOpen=false;}
+                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;};dialog.Show(this);
         }
         void ChoosePath(){
-            using(var dialog=new Form{Text=L.T("Connection settings"),ClientSize=new Size(560,318),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=new Font("Segoe UI",10F)}){
+            if(pathWindow!=null&&!pathWindow.IsDisposed){pathWindow.Activate();return;}
+            var dialog=new Form{Text=L.T("Connection settings"),ClientSize=new Size(560,318),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=new Font("Segoe UI",10F)};pathWindow=dialog;
                 dialog.Icon=Icon;string selected=saved.Path??"";
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(20,12,20,16)};
                 shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,44));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,75));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,43));
                 var head=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
                 head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,38));
                 head.Controls.Add(LabelOf(L.T("Connection settings"),TextColor,15,true),0,0);
-                var close=new ActionButton{Text="×",Dock=DockStyle.Fill,ForeColor=Muted,Margin=new Padding(4,2,0,4)};close.Click+=(s,e)=>dialog.DialogResult=DialogResult.Cancel;head.Controls.Add(close,1,0);
+                var close=new ActionButton{Text="×",Dock=DockStyle.Fill,ForeColor=Muted,Margin=new Padding(4,2,0,4)};close.Click+=(s,e)=>dialog.Close();head.Controls.Add(close,1,0);
                 shell.Controls.Add(head,0,0);
                 shell.Controls.Add(LabelOf(L.T("Choose the game folder if automatic detection fails."),Muted,10,false),0,1);
                 var mode=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(12,7,12,7),Margin=new Padding(0,4,0,4)};
@@ -386,12 +413,10 @@ namespace LoLReady {
                 routeRow.Controls.Add(browse,1,0);routeRow.Controls.Add(routeHint,0,1);routeRow.SetColumnSpan(routeHint,2);shell.Controls.Add(routeRow,0,3);
                 var actions=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty};
                 actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
-                var cancel=MakeButton(L.T("Cancel"));cancel.DialogResult=DialogResult.Cancel;actions.Controls.Add(cancel,1,0);
-                var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.DialogResult=DialogResult.OK;actions.Controls.Add(ok,2,0);
+                var cancel=MakeButton(L.T("Cancel"));cancel.Click+=(s,e)=>dialog.Close();actions.Controls.Add(cancel,1,0);
+                var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.Click+=(s,e)=>{saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");dialog.Close();};actions.Controls.Add(ok,2,0);
                 shell.Controls.Add(actions,0,4);dialog.Controls.Add(shell);dialog.CancelButton=cancel;dialog.AcceptButton=ok;update();
-                dialog.Opacity=.88;using(var fade=new System.Windows.Forms.Timer{Interval=16}){fade.Tick+=(s,e)=>{dialog.Opacity=Math.Min(1,dialog.Opacity+.06);if(dialog.Opacity>=1)fade.Stop();};dialog.Shown+=(s,e)=>fade.Start();
-                    if(dialog.ShowDialog(this)==DialogResult.OK){saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");}fade.Stop();}
-            }
+                dialog.FormClosed+=(s,e)=>pathWindow=null;dialog.Show(this);
         }
         void UI(Action action){if(closing||IsDisposed||!IsHandleCreated)return;try{BeginInvoke((MethodInvoker)(()=>{if(!closing)action();}));}catch(InvalidOperationException){}}
         void Log(string msg){
@@ -411,7 +436,7 @@ namespace LoLReady {
             lock(gate){champNames.Clear();foreach(var kv in champIds)champNames[kv.Value]=kv.Key;}
             var names=champIds.Keys.OrderBy(x=>x,StringComparer.CurrentCultureIgnoreCase).ToArray();
             foreach(var box in picks.Concat(bans))box.SetChoices(names);
-            loading=false;RefreshOptions();RefreshPortraits();
+            loading=false;RefreshOptions();RefreshPortraits();if(portraits!=null)portraits.Prefetch(champIds.Values);
         }
         void LoadCachedRoster(){
             try{string file=System.IO.Path.Combine(Storage.Folder,"champions.json");

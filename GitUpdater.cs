@@ -11,7 +11,7 @@ namespace LoLReady {
         public bool Available { get { return Head != Target; } }
     }
     internal static class GitUpdater {
-        public const string Version = "0.3.8";
+        public const string Version = "0.3.9";
         const string Origin = "https://github.com/Enkaren/LeagueLobbyAutomation.git";
         static readonly Regex Sha = new Regex("^[0-9a-f]{40}$",RegexOptions.CultureInvariant);
         static readonly Regex VersionPattern = new Regex("^[0-9]+\\.[0-9]+\\.[0-9]+$",RegexOptions.CultureInvariant);

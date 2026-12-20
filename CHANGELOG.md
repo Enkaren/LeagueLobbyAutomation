@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.9 — Preview
+
+- Custom smoothly scrolling champion list with independent draggable scrollbar and keyboard search.
+- Full roster portrait prefetch with four workers, priority for visible items, cached assets and retry backoff.
+- Close to tray defaults on, including one-time migration of older preferences; single-click restore and silent non-activating tray toast.
+- Five-minute background update checks with a title-bar gear indicator; no automatic foreground changes or installation.
+- Modeless settings and update confirmation to avoid Windows modal warning sounds; refined buttons.
+
 ## 0.3.8 — Preview
 
 - Champion portraits retry on failure and use Riot Data Dragon as a public static-asset fallback; no local credentials are sent.

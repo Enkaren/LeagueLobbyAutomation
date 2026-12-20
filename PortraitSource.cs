@@ -11,6 +11,7 @@ namespace LoLReady {
     // Public static Riot CDN only. No local LCU credentials or API key are sent.
     internal sealed class PortraitSource {
         const string Host="https://ddragon.leagueoflegends.com";
+        readonly object indexGate=new object();
         string version;
         Dictionary<int,string> files=new Dictionary<int,string>();
         DateTime retryAfter=DateTime.MinValue;
@@ -26,7 +27,7 @@ namespace LoLReady {
         }
         static byte[] Download(string path,int limit){
             var request=(HttpWebRequest)WebRequest.Create(Host+path);
-            request.AllowAutoRedirect=false;request.Timeout=3000;request.ReadWriteTimeout=3000;
+            request.ServicePoint.ConnectionLimit=4;request.AllowAutoRedirect=false;request.Timeout=3000;request.ReadWriteTimeout=3000;
             using(var response=(HttpWebResponse)request.GetResponse())
             using(var src=response.GetResponseStream())using(var dst=new MemoryStream()){
                 if(response.StatusCode!=HttpStatusCode.OK||response.ContentLength>limit)throw new IOException("Unexpected asset response.");
@@ -36,6 +37,8 @@ namespace LoLReady {
             }
         }
         public byte[] Get(int id){
+            string vNow,file;
+            lock(indexGate){
             if(version==null){
                 if(DateTime.UtcNow<retryAfter)return null;
                 try{
@@ -48,8 +51,9 @@ namespace LoLReady {
                     files=index;version=v;
                 }catch{retryAfter=DateTime.UtcNow.AddSeconds(60);return null;}
             }
-            string file;if(!files.TryGetValue(id,out file))return null;
-            return Download("/cdn/"+version+"/img/champion/"+file,524288);
+            if(!files.TryGetValue(id,out file))return null;vNow=version;
+            }
+            return Download("/cdn/"+vNow+"/img/champion/"+file,524288);
         }
     }
 }
