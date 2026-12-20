@@ -67,14 +67,12 @@ namespace LoLReady {
             }finally{if(result!=null)Marshal.ReleaseComObject(result);if(start!=null)Marshal.ReleaseComObject(start);if(dialog!=null)Marshal.ReleaseComObject(dialog);}
         }
     }
-    // Cached portraits come only from the user's local client. Network reads occur
-    // on a separate worker so champion-select/ready-check polling stays responsive.
+    // Prefetch the complete roster with bounded parallelism; visible picks take priority.
     internal sealed class PortraitCache : IDisposable {
         readonly string folder=Path.Combine(Storage.Folder,"portraits");
-        readonly ConcurrentQueue<int> jobs=new ConcurrentQueue<int>();
-        readonly AutoResetEvent wake=new AutoResetEvent(false);
+        readonly Queue<int> urgent=new Queue<int>(),background=new Queue<int>();
         readonly object gate=new object();
-        readonly HashSet<int> pending=new HashSet<int>();
+        readonly HashSet<int> queued=new HashSet<int>(),prequeued=new HashSet<int>(),inFlight=new HashSet<int>(),ready=new HashSet<int>();
         readonly Dictionary<int,DateTime> failures=new Dictionary<int,DateTime>();
         readonly Dictionary<int,Bitmap> images=new Dictionary<int,Bitmap>();
         readonly Action<Action> post;
@@ -82,33 +80,51 @@ namespace LoLReady {
         readonly PortraitSource fallback=new PortraitSource();
         volatile Lcu client;
         volatile bool stopped;
-        public PortraitCache(Action<Action> ui,Action invalidate){post=ui;changed=invalidate;var thread=new Thread(Work){IsBackground=true,Name="LoL Ready portraits"};thread.Start();}
-        public void SetClient(Lcu value){client=value;lock(gate)failures.Clear();}
+        public PortraitCache(Action<Action> ui,Action invalidate){post=ui;changed=invalidate;for(int i=0;i<4;i++){var thread=new Thread(Work){IsBackground=true,Name="LoL Ready portraits "+i};thread.Start();}}
+        public void SetClient(Lcu value){client=value;lock(gate){failures.Clear();Monitor.PulseAll(gate);}}
+        public void Prefetch(IEnumerable<int> ids){
+            lock(gate){foreach(int id in ids){DateTime until;if(id>0&&!ready.Contains(id)&&!inFlight.Contains(id)&&!queued.Contains(id)&&(!failures.TryGetValue(id,out until)||until<=DateTime.UtcNow)&&prequeued.Add(id))background.Enqueue(id);}Monitor.PulseAll(gate);}
+        }
         public Image Get(int id){
             if(stopped||id<=0)return null;
             Bitmap bmp;if(images.TryGetValue(id,out bmp))return bmp;
-            lock(gate){DateTime until;if(failures.TryGetValue(id,out until)&&until>DateTime.UtcNow)return null;if(!pending.Add(id))return null;jobs.Enqueue(id);}
-            wake.Set();return null;
+            lock(gate){DateTime until;if(failures.TryGetValue(id,out until)&&until>DateTime.UtcNow)return null;
+                if(!ready.Contains(id)&&!inFlight.Contains(id)&&queued.Add(id)){urgent.Enqueue(id);Monitor.Pulse(gate);}}
+            return null;
+        }
+        bool Take(out int id){
+            lock(gate){
+                while(!stopped){
+                    bool high=urgent.Count>0;
+                    if(!high&&background.Count==0){Monitor.Wait(gate,500);continue;}
+                    id=high?urgent.Dequeue():background.Dequeue();
+                    if(high)queued.Remove(id);else prequeued.Remove(id);
+                    DateTime until;if(ready.Contains(id)||inFlight.Contains(id)||(!high&&queued.Contains(id))||(failures.TryGetValue(id,out until)&&until>DateTime.UtcNow))continue;
+                    inFlight.Add(id);return true;
+                }
+            }
+            id=0;return false;
         }
         void Work(){
-            while(!stopped){
-                int id;if(!jobs.TryDequeue(out id)){wake.WaitOne(500);continue;}
+            int id;
+            while(Take(out id)){
                 Bitmap bitmap=null;
                 try{
                     string path=Path.Combine(folder,id+".png");byte[] raw=null;
                     if(File.Exists(path)&&new FileInfo(path).Length<=524288)raw=File.ReadAllBytes(path);
                     if(raw!=null)try{bitmap=Decode(raw);}catch{try{File.Delete(path);}catch{}}
                     if(bitmap==null){
+                        try{raw=fallback.Get(id);if(raw!=null)bitmap=Decode(raw);}catch{}
                         var current=client;
-                        if(current!=null)try{raw=current.ChampionPortrait(id);bitmap=Decode(raw);}catch{}
-                        if(bitmap==null)try{raw=fallback.Get(id);if(raw!=null)bitmap=Decode(raw);}catch{}
+                        if(bitmap==null&&current!=null)try{raw=current.ChampionPortrait(id);bitmap=Decode(raw);}catch{}
                         if(bitmap!=null)try{Directory.CreateDirectory(folder);File.WriteAllBytes(path,raw);}catch{}
                     }
                 }catch{}
+                lock(gate){inFlight.Remove(id);if(bitmap==null)failures[id]=DateTime.UtcNow.AddSeconds(15);else ready.Add(id);}
                 if(stopped){if(bitmap!=null)bitmap.Dispose();break;}
-                if(bitmap==null){lock(gate){pending.Remove(id);failures[id]=DateTime.UtcNow.AddSeconds(15);}continue;}
+                if(bitmap==null)continue;
                 Bitmap picture=bitmap;int key=id;
-                post(()=>{lock(gate)pending.Remove(key);if(stopped){picture.Dispose();return;}Bitmap previous;if(images.TryGetValue(key,out previous))previous.Dispose();images[key]=picture;changed();});
+                post(()=>{if(stopped){picture.Dispose();return;}Bitmap previous;if(images.TryGetValue(key,out previous))previous.Dispose();images[key]=picture;changed();});
             }
         }
         static Bitmap Decode(byte[] bytes){
@@ -117,6 +133,6 @@ namespace LoLReady {
                 var bitmap=new Bitmap(72,72);using(var g=Graphics.FromImage(bitmap)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(source,0,0,72,72);}return bitmap;
             }
         }
-        public void Dispose(){stopped=true;wake.Set();foreach(var b in images.Values)b.Dispose();images.Clear();}
+        public void Dispose(){stopped=true;lock(gate)Monitor.PulseAll(gate);foreach(var b in images.Values)b.Dispose();images.Clear();}
     }
 }

@@ -41,7 +41,10 @@ namespace LoLReady {
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,false,false),"close defaults to exit");
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,true,true),"explicit exit and update bypass tray");
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.WindowsShutDown,true,false),"Windows shutdown bypasses tray");
-            Check(!new Saved().CloseToTray,"tray disabled by default");
+            Check(new Saved().CloseToTray,"tray enabled by default");
+            Check(ChampionList.MaxScroll(10,338)==84,"scroll extent");
+            Check(ChampionList.ClampScroll(-17,10,338)==0&&ChampionList.ClampScroll(999,10,338)==84,"scroll clamp");
+            Check(ChampionList.MaxScroll(2,338)==0,"no scrollbar for short list");
             Check(GitUpdater.IsSafeTarget(new string('a',40),new string('b',40)),"distinct commit SHAs");
             Check(!GitUpdater.IsSafeTarget(new string('a',40),"main & calc"),"reject invalid target");
             Check(!GitUpdater.IsSafeTarget(new string('a',40),new string('a',40)),"reject same commit");
