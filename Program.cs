@@ -15,6 +15,7 @@ namespace LoLReady {
         public string[] Bans {get;set;}
         public string Path {get;set;}
         public string Language {get;set;}
+        public bool CloseToTray {get;set;}
         public Saved(){Picks=new string[3];Bans=new string[3];Path="";Language="en";}
     }
     public static class Storage {
@@ -54,8 +55,12 @@ namespace LoLReady {
         int accepted,picked,locked,banned;
         bool loading=true,closing=false,selectionWarning=false,checkingUpdate=false;
         Button updateButton;
+        NotifyIcon trayIcon;
+        ContextMenuStrip trayMenu;
+        readonly System.Windows.Forms.Timer restoreTimer=new System.Windows.Forms.Timer();
+        bool forceExit, trayNoticeShown;
 
-        public MainForm() {
+        public MainForm(EventWaitHandle restoreEvent) {
             Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815; MinimumSize=new Size(1010,755);
             AutoScaleMode=AutoScaleMode.None;
             BackColor=Bg; ForeColor=TextColor; Font=new Font("Segoe UI",10F); StartPosition=FormStartPosition.CenterScreen;
@@ -154,7 +159,7 @@ namespace LoLReady {
             footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,98));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,145));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,145));
             var note=LabelOf(L.T("Not endorsed by Riot; account penalties are possible."),Muted,9,false);note.Dock=DockStyle.Fill;note.TextAlign=ContentAlignment.MiddleLeft;
             footer.Controls.Add(note,0,0);
-            var language=MakeButton("EN / TR");language.AccessibleName=L.T("Language");language.Click+=(s,e)=>ChooseLanguage();footer.Controls.Add(language,1,0);
+            var settings=MakeButton(L.T("Settings"));settings.Click+=(s,e)=>ChooseSettings();footer.Controls.Add(settings,1,0);
             var path=MakeButton(L.T("Connection settings"));path.Click+=(s,e)=>ChoosePath();footer.Controls.Add(path,2,0);
             var halt=MakeButton(L.T("Stop all"));halt.ForeColor=Color.FromArgb(255,190,194);halt.Click+=(s,e)=>DisableAll();footer.Controls.Add(halt,3,0);
             outer.Controls.Add(footer,0,2);
@@ -163,7 +168,18 @@ namespace LoLReady {
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
             Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);};
-            FormClosing+=(s,e)=>{closing=true;stop.Set();saveTimer.Stop();Persist();if(portraits!=null)portraits.Dispose();};
+            SetupTray();
+            restoreTimer.Interval=250;restoreTimer.Tick+=(s,e)=>{if(restoreEvent.WaitOne(0))RestoreWindow();};restoreTimer.Start();
+            FormClosing+=(s,e)=>{
+                if(DesktopIntegration.ShouldHideOnClose(e.CloseReason,saved.CloseToTray,forceExit)){
+                    e.Cancel=true;saveTimer.Stop();Persist();Hide();ShowInTaskbar=false;
+                    if(!trayNoticeShown){trayNoticeShown=true;trayIcon.ShowBalloonTip(2500,"LoL Ready",L.T("Still running in the system tray. Use Exit to stop the app."),ToolTipIcon.Info);}
+                    return;
+                }
+                closing=true;stop.Set();restoreTimer.Stop();restoreTimer.Dispose();saveTimer.Stop();Persist();
+                trayIcon.Visible=false;trayIcon.Dispose();trayMenu.Dispose();
+                if(portraits!=null)portraits.Dispose();
+            };
         }
         void CheckUpdates(bool manual){
             if(checkingUpdate||closing)return;
@@ -175,9 +191,10 @@ namespace LoLReady {
                     if(info==null){if(manual)MessageBox.Show(this,L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),L.T("Software update"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
                     if(!info.Available){if(manual)MessageBox.Show(this,L.T("You are up to date."),L.T("Software update"));return;}
                     updateButton.Text=L.T("Update available");
+                    if(!Visible)return;
                     string detail=String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version;
                     if(MessageBox.Show(this,L.T("A new update is available:")+" "+detail+Environment.NewLine+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),L.T("Software update"),MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                    try{DisableAll();Persist();GitUpdater.Launch(info);Close();}
+                    try{DisableAll();Persist();GitUpdater.Launch(info);forceExit=true;Close();}
                     catch(Exception){MessageBox.Show(this,L.T("Could not launch the updater. Close the app and run Update.bat."),L.T("Software update"),MessageBoxButtons.OK,MessageBoxIcon.Warning);}
                 });
             }){IsBackground=true,Name="Update check"};thread.Start();
@@ -258,15 +275,51 @@ namespace LoLReady {
             catch(Exception){if(!closing){saveLabel.ForeColor=Color.FromArgb(255,191,123);saveLabel.Text=L.T("Could not save preferences."); }}
         }
         void DisableAll(){foreach(var k in toggles.Keys.ToArray())toggles[k]=false;RefreshToggle();RefreshOptions();Log("Automation stopped.");}
-        void ChooseLanguage(){
-            using(var dialog=new Form{Text=L.T("Language"),ClientSize=new Size(390,170),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=new Font("Segoe UI",10F)}){
-                var english=new RadioButton{Text="English",Location=new Point(24,20),AutoSize=true,Checked=saved.Language!="tr",ForeColor=TextColor};
-                var turkish=new RadioButton{Text="Türkçe",Location=new Point(24,53),AutoSize=true,Checked=saved.Language=="tr",ForeColor=TextColor};
-                var hint=LabelOf(L.T("Language changes apply after restarting."),Muted,9,false);hint.Dock=DockStyle.None;hint.SetBounds(24,83,342,26);
-                var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.SetBounds(255,118,110,34);ok.DialogResult=DialogResult.OK;
-                var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.SetBounds(135,118,110,34);cancel.DialogResult=DialogResult.Cancel;
-                dialog.Controls.AddRange(new Control[]{english,turkish,hint,ok,cancel});dialog.AcceptButton=ok;dialog.CancelButton=cancel;
-                if(dialog.ShowDialog(this)==DialogResult.OK){saved.Language=turkish.Checked?"tr":"en";Persist();}
+        void SetupTray(){
+            trayMenu=new ContextMenuStrip{BackColor=PanelBg,ForeColor=TextColor,ShowImageMargin=false,Font=Font};
+            trayMenu.Items.Add(L.T("Open dashboard"),null,(s,e)=>RestoreWindow());
+            trayMenu.Items.Add(L.T("Stop all"),null,(s,e)=>DisableAll());
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add(L.T("Exit application"),null,(s,e)=>{forceExit=true;Close();});
+            trayIcon=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="LoL Ready",ContextMenuStrip=trayMenu,Visible=saved.CloseToTray};
+            trayIcon.DoubleClick+=(s,e)=>RestoreWindow();
+        }
+        void RestoreWindow(){
+            if(closing)return;
+            ShowInTaskbar=true;Show();
+            if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+            Activate();
+        }
+        void ChooseSettings(){
+            using(var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(510,365),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font}){
+                dialog.Icon=Icon;
+                var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=7,Padding=new Padding(22,12,22,16)};
+                foreach(int height in new[]{42,47,40,32,53,53,45})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+                var head=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
+                head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,38));
+                head.Controls.Add(LabelOf(L.T("Settings"),TextColor,16,true),0,0);
+                var x=new ActionButton{Text="×",Dock=DockStyle.Fill,ForeColor=Muted,Margin=new Padding(4,2,0,4)};x.Click+=(s,e)=>dialog.DialogResult=DialogResult.Cancel;head.Controls.Add(x,1,0);shell.Controls.Add(head,0,0);
+                shell.Controls.Add(LabelOf(L.T("Language changes apply after restarting."),Muted,10,false),0,1);
+                var languages=new FlowLayoutPanel{Dock=DockStyle.Fill,Margin=Padding.Empty};
+                var en=new RadioButton{Text="English",AutoSize=true,Checked=saved.Language!="tr",ForeColor=TextColor,Margin=new Padding(3,6,28,4)};
+                var tr=new RadioButton{Text="Türkçe",AutoSize=true,Checked=saved.Language=="tr",ForeColor=TextColor,Margin=new Padding(3,6,3,4)};
+                languages.Controls.AddRange(new Control[]{en,tr});shell.Controls.Add(languages,0,2);
+                shell.Controls.Add(LabelOf(L.T("Windows integration"),Gold,11,true),0,3);
+                bool starts=false, startupReadable=true;try{starts=DesktopIntegration.StartsWithWindows();}catch{startupReadable=false;}
+                var start=new CheckBox{Text=L.T("Start with Windows"),Checked=starts,Enabled=startupReadable,Dock=DockStyle.Fill,ForeColor=TextColor,Margin=new Padding(3,2,3,0)};
+                var tray=new CheckBox{Text=L.T("Close to system tray (keep running)"),Checked=saved.CloseToTray,Dock=DockStyle.Fill,ForeColor=TextColor,Margin=new Padding(3,2,3,0)};
+                shell.Controls.Add(start,0,4);shell.Controls.Add(tray,0,5);
+                var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
+                var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.Size=new Size(112,36);
+                var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.Size=new Size(112,36);cancel.DialogResult=DialogResult.Cancel;
+                actions.Controls.Add(ok);actions.Controls.Add(cancel);shell.Controls.Add(actions,0,6);
+                ok.Click+=(s,e)=>{
+                    try{if(startupReadable&&start.Checked!=starts)DesktopIntegration.SetStartup(start.Checked);}
+                    catch{MessageBox.Show(dialog,L.T("Startup setting could not be changed."),L.T("Settings"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+                    saved.Language=tr.Checked?"tr":"en";saved.CloseToTray=tray.Checked;
+                    trayIcon.Visible=saved.CloseToTray;Persist();dialog.DialogResult=DialogResult.OK;
+                };
+                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.ShowDialog(this);
             }
         }
         void ChoosePath(){
@@ -373,12 +426,15 @@ namespace LoLReady {
             }
             bool first;
             using(var mutex=new Mutex(true,"Local\\LoLReady.SingleInstance.v03",out first)){
-                if(!first){L.Turkish=Storage.Load(Storage.FileName).Language=="tr";MessageBox.Show(L.T("LoL Ready is already running."),"LoL Ready");return;}
+                if(!first){
+                    if(!args.Contains("--startup"))try{using(var signal=EventWaitHandle.OpenExisting(DesktopIntegration.RestoreEvent))signal.Set();}catch(WaitHandleCannotBeOpenedException){}
+                    return;
+                }
                 ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException+=(sender,eventArgs)=>{try{Directory.CreateDirectory(Storage.Folder);File.AppendAllText(System.IO.Path.Combine(Storage.Folder,"ui-error.log"),DateTime.Now.ToString("s")+" "+eventArgs.Exception.GetType().Name+" "+eventArgs.Exception.StackTrace+Environment.NewLine);}catch{}};
-                Application.Run(new MainForm());
+                using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,DesktopIntegration.RestoreEvent))Application.Run(new MainForm(signal));
             }
         }
     }

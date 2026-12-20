@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.7 — Preview
+
+- General settings for language, optional Windows startup and optional close-to-tray.
+- Tray controls to restore the window, stop automation or exit; duplicate launches restore the existing window.
+- Original application and taskbar icon; updates bypass the tray close behavior.
+- Riot product status updated to pending review; public binary artifact uploads disabled during review.
+
 ## 0.3.6 — Preview
 
 - In-app update checks and confirmed Git-based updates with build/tests and relaunch.

@@ -1,6 +1,6 @@
 # Riot product review — public release blocked
 
-Reviewed 2026-12-20. This is a project risk assessment, not Riot authorization.
+Reviewed 2026-12-20. Product registered; developer portal shows Pending Review. No approval has been granted. This is a project risk assessment, not Riot authorization.
 
 - [League Client API and product registration](https://developer.riotgames.com/docs/lol): local League Client API use is unsupported for third-party applications, and products serving players must be registered regardless of API choice. Developers must disclose the endpoints and use cases.
 - [Third-party applications](https://support.riotgames.com/en-us/riot/events/third-party-applications): automation acting on a player's behalf may be prohibited, and unauthorized tools can result in account penalties.
@@ -8,11 +8,11 @@ Reviewed 2026-12-20. This is a project risk assessment, not Riot authorization.
 
 Current features requiring specific written guidance: automatic match acceptance, champion hover/selection, lock-in, and banning. No clearance to publish or distribute them has been obtained. A disclaimer is not approval. Private distribution or personal use does not guarantee safety.
 
-## Suggested submission (not sent)
+## Review request summary
 
 Hello Riot Developer Relations,
 
-We are developing LeagueLobbyAutomation, a Windows C# utility using the local League Client API. It stores prioritized champion preferences and optionally performs ready-check acceptance, champion selection/hover, champion lock-in and champion bans using local LCU requests. It does not read game memory, bypass Vanguard, alter in-game information, or simulate keyboard/mouse input. The tool is currently a private development prototype.
+We are developing LeagueLobbyAutomation, a Windows C# utility using the local League Client API. It stores prioritized champion preferences and optionally performs ready-check acceptance, champion selection/hover, champion lock-in and champion bans using local LCU requests. It does not read game memory, bypass Vanguard, alter in-game information, or simulate keyboard/mouse input. The tool is a development prototype; its source is publicly visible for review, but no public release is authorized.
 
 Before public release, could you clarify whether each of these four automated actions is allowed under the current League of Legends developer and third-party application policies? We can provide endpoint details, source code and a prototype for review. We will disable or remove any disallowed functionality before public release.
 

@@ -30,6 +30,12 @@ namespace LoLReady {
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            Check(DesktopIntegration.StartupCommand(@"C:\Program Files\LoL Ready\LoLReady.exe")=="\"C:\\Program Files\\LoL Ready\\LoLReady.exe\" --startup","quoted startup path");
+            Check(DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,true,false),"tray opt-in");
+            Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,false,false),"close defaults to exit");
+            Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,true,true),"explicit exit and update bypass tray");
+            Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.WindowsShutDown,true,false),"Windows shutdown bypasses tray");
+            Check(!new Saved().CloseToTray,"tray disabled by default");
             Check(GitUpdater.IsSafeTarget(new string('a',40),new string('b',40)),"distinct commit SHAs");
             Check(!GitUpdater.IsSafeTarget(new string('a',40),"main & calc"),"reject invalid target");
             Check(!GitUpdater.IsSafeTarget(new string('a',40),new string('a',40)),"reject same commit");
