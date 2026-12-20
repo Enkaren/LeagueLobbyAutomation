@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — Account header visibility (Preview)
+
+- Keep the account header visible above Dashboard in all connection states.
+- Show the current Riot ID when available, a disconnected or unavailable label otherwise, and respect the Riot ID privacy setting.
+
 ## 0.5.0 — Dashboard redesign (Preview)
 
 - Show the active count beside Automation and keep the account and game phase visible only while connected.

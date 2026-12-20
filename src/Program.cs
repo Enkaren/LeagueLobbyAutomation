@@ -72,7 +72,7 @@ namespace LoLReady {
         readonly Dictionary<string,bool> toggles=new Dictionary<string,bool>{{"accept",false},{"pick",false},{"lock",false},{"ban",false}};
         readonly Label connection,phase,acceptCount,pickCount,lockCount,banCount,saveLabel,activeCount,accountLabel;
         RoundedCard activeChip,connectionChip;
-        readonly RowStyle identityRow,phaseRow;
+        readonly RowStyle phaseRow;
         readonly System.Diagnostics.Stopwatch sessionClock=new System.Diagnostics.Stopwatch();
         ActionButton haltButton,settingsButton,pathButton;
         volatile Lcu identityClient;
@@ -152,8 +152,8 @@ namespace LoLReady {
             var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,8)};
             header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,230));
             var identityHeader=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
-            identityRow=new RowStyle(SizeType.Absolute,0);identityHeader.RowStyles.Add(identityRow);identityHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            accountLabel=LabelOf(AccountHeaderText(hideRiotId,false,""),Muted,10,true);accountLabel.AutoEllipsis=true;accountLabel.Visible=false;accountLabel.UseMnemonic=false;
+            identityHeader.RowStyles.Add(new RowStyle(SizeType.Absolute,24));identityHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            accountLabel=LabelOf(AccountHeaderText(hideRiotId,false,""),Muted,10,true);accountLabel.AutoEllipsis=true;accountLabel.UseMnemonic=false;
             var brand=LocalLabel("Dashboard",TextColor,23,true);brand.TextAlign=ContentAlignment.MiddleLeft;
             identityHeader.Controls.Add(accountLabel,0,0);identityHeader.Controls.Add(brand,0,1);
             connection=LabelOf(L.T("●  Looking for client"),Muted,10,true);connection.Dock=DockStyle.Fill;connection.TextAlign=ContentAlignment.MiddleCenter;
@@ -465,10 +465,9 @@ namespace LoLReady {
         }
         void RefreshStatus(){
             connection.Text="●  "+L.T(statusKey);connection.ForeColor=connectedNow?Green:Muted;connectionChip.Accent=connectedNow?Green:Color.Empty;
-            int idHeight=connectedNow?23:0;
-            if(identityRow.Height!=idHeight){
-                identityRow.Height=idHeight;accountLabel.Visible=connectedNow;
-                phaseRow.Height=connectedNow?30:0;phase.Visible=connectedNow;
+            int phaseHeight=connectedNow?30:0;
+            if(phaseRow.Height!=phaseHeight){
+                phaseRow.Height=phaseHeight;phase.Visible=connectedNow;
             }
             phase.Text=connectedNow?L.T(phaseKey):"";
             string account=AccountHeaderText(hideRiotId,connectedNow,riotId);
