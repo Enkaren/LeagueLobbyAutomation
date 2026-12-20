@@ -11,7 +11,7 @@ namespace LoLReady {
         public bool Available { get { return Head != Target; } }
     }
     internal static class GitUpdater {
-        public const string Version = "0.3.7";
+        public const string Version = "0.3.8";
         const string Origin = "https://github.com/Enkaren/LeagueLobbyAutomation.git";
         static readonly Regex Sha = new Regex("^[0-9a-f]{40}$",RegexOptions.CultureInvariant);
         static readonly Regex VersionPattern = new Regex("^[0-9]+\\.[0-9]+\\.[0-9]+$",RegexOptions.CultureInvariant);
@@ -83,7 +83,7 @@ namespace LoLReady {
                 if(merged&&!built&&ValidSha(old)&&ValidSha(target))try{
                     if(Git("rev-parse HEAD")==target&&Git("status --porcelain --untracked-files=no").Length==0){Git("reset --keep "+old);reverted=true;}
                 }catch{}
-                MessageBox.Show(L.T(built?"Update installed. Start LoLReady.exe manually.":reverted?"Update failed. Source changes were rolled back. Start the app again.":"Update failed. Your settings were preserved. Close the app and use Update.bat to retry."),L.T("Software update"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                SilentDialog.Show(null,L.T("Software update"),L.T(built?"Update installed. Start LoLReady.exe manually.":reverted?"Update failed. Source changes were rolled back. Start the app again.":"Update failed. Your settings were preserved. Close the app and use Update.bat to retry."));
                 Environment.ExitCode=1;
             }
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
@@ -34,7 +35,7 @@ namespace LoLReady {
             e.Graphics.Clear(Parent==null?Palette.Bg:Parent.BackColor);
             var rect=new Rectangle(0,0,Width-1,Height-1);if(rect.Width<=0||rect.Height<=0)return;
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,Color.FromArgb(24,34,49),Palette.Card,90F)){e.Graphics.FillPath(fill,path);using(var pen=new Pen(Palette.Line))e.Graphics.DrawPath(pen,path);}
+            using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,Palette.Card,Palette.Card,90F)){e.Graphics.FillPath(fill,path);using(var pen=new Pen(Palette.Line))e.Graphics.DrawPath(pen,path);}
         }
     }
     internal sealed class ActionButton : Button {
@@ -54,13 +55,14 @@ namespace LoLReady {
         protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();}base.Dispose(disposing);}
     }
     internal sealed class SwitchRow : Control {
-        bool active;float progress;readonly Timer animation=new Timer{Interval=16};
-        public bool Active {get{return active;}set{if(active==value)return;active=value;animation.Start();Invalidate();}}
+        bool active;float progress,from;readonly Stopwatch clock=new Stopwatch();readonly Timer animation=new Timer{Interval=15};
+        internal static float Ease(float t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
+        public bool Active {get{return active;}set{if(active==value)return;active=value;from=progress;clock.Restart();animation.Start();Invalidate();}}
         public string Subtitle {get;set;}
         public string Kind {get;set;}
         bool hover;
         readonly Font titleFont=new Font("Segoe UI",10F,FontStyle.Bold), detailFont=new Font("Segoe UI",9F);
-        public SwitchRow(){animation.Tick+=(s,e)=>{float target=active?1:0;progress+=Math.Sign(target-progress)*Math.Min(.28f,Math.Abs(target-progress));Invalidate();if(Math.Abs(target-progress)<.001f)animation.Stop();};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;Cursor=Cursors.Hand;}
+        public SwitchRow(){animation.Tick+=(s,e)=>{float target=active?1:0;float t=Math.Min(1,(float)clock.Elapsed.TotalMilliseconds/190f);progress=from+(target-from)*Ease(t);Invalidate();if(t>=1){animation.Stop();clock.Stop();}};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;Cursor=Cursors.Hand;}
         protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
         protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
         protected override void OnMouseClick(MouseEventArgs e){if(e.Button==MouseButtons.Left)Focus();base.OnMouseClick(e);}
@@ -79,16 +81,33 @@ namespace LoLReady {
                 if(Kind=="accept"){e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix-1,iy+4),new Point(ix+5,iy-4)});}
                 else if(Kind=="pick"){e.Graphics.DrawEllipse(pen,ix-7,iy-7,14,14);e.Graphics.DrawLine(pen,ix-10,iy,ix+10,iy);e.Graphics.DrawLine(pen,ix,iy-10,ix,iy+10);}
                 else if(Kind=="lock"){e.Graphics.DrawArc(pen,ix-5,iy-9,10,12,180,180);e.Graphics.DrawRectangle(pen,ix-7,iy-2,14,10);}
+                else if(Kind=="startup"){e.Graphics.DrawArc(pen,ix-8,iy-8,16,16,-55,290);e.Graphics.DrawLine(pen,ix,iy-10,ix,iy-1);}
+                else if(Kind=="tray"){e.Graphics.DrawRectangle(pen,ix-9,iy-7,18,14);e.Graphics.DrawLine(pen,ix,iy-4,ix,iy+3);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix,iy+4),new Point(ix+4,iy)});}
                 else{e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLine(pen,ix-6,iy+6,ix+6,iy-6);}
             }
             var main=new Rectangle(43,top,Math.Max(1,right-43),21);var sub=new Rectangle(43,top+21,Math.Max(1,right-43),17);
             TextRenderer.DrawText(e.Graphics,Text,titleFont,main,Enabled?Palette.Text:Palette.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(e.Graphics,Subtitle??"",detailFont,sub,Palette.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-            int x=Width-53,y=(Height-25)/2;float amount=Enabled?progress:0;Color track=Palette.Blend(Color.FromArgb(53,61,75),Color.FromArgb(30,132,105),amount);
-            Palette.Rounded(e.Graphics,new Rectangle(x,y,44,25),13,track,Focused?Palette.Gold:Color.Transparent);
-            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Palette.Blend(Color.FromArgb(148,158,176),Color.FromArgb(228,255,246),amount)))e.Graphics.FillEllipse(b,x+4+(int)(19*amount),y+4,17,17);
+            int x=Width-58,y=(Height-26)/2;float amount=Enabled?progress:0;Color track=Palette.Blend(Color.FromArgb(42,54,70),Color.FromArgb(27,152,122),amount);
+            Palette.Rounded(e.Graphics,new Rectangle(x,y,49,26),13,track,Focused?Palette.Gold:Color.FromArgb(58,75,91));
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Palette.Blend(Color.FromArgb(148,158,176),Color.FromArgb(228,255,246),amount)))e.Graphics.FillEllipse(b,x+4+23f*amount,y+4,18,18);
         }
         protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();titleFont.Dispose();detailFont.Dispose();}base.Dispose(disposing);}
+    }
+    internal static class SilentDialog {
+        public static bool Show(IWin32Window owner,string title,string message,bool confirm=false){
+            using(var form=new Form{Text=title,ClientSize=new Size(510,226),StartPosition=owner==null?FormStartPosition.CenterScreen:FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=owner==null,BackColor=Palette.Bg,ForeColor=Palette.Text,Font=new Font("Segoe UI",10F)}){
+                var card=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(22,16,22,16)};
+                card.RowStyles.Add(new RowStyle(SizeType.Absolute,40));card.RowStyles.Add(new RowStyle(SizeType.Percent,100));card.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+                card.Controls.Add(new Label{Text=title,Font=new Font("Segoe UI",15F,FontStyle.Bold),ForeColor=Palette.Text,Dock=DockStyle.Fill},0,0);
+                card.Controls.Add(new Label{Text=message,ForeColor=Palette.Muted,Dock=DockStyle.Fill},0,1);
+                var row=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
+                var ok=new ActionButton{Text=L.T(confirm?"Install now":"OK"),ForeColor=Palette.Green,Size=new Size(125,34),DialogResult=DialogResult.OK};
+                row.Controls.Add(ok);if(confirm){var cancel=new ActionButton{Text=L.T("Cancel"),ForeColor=Palette.Text,Size=new Size(125,34),DialogResult=DialogResult.Cancel};row.Controls.Add(cancel);form.CancelButton=cancel;form.ActiveControl=cancel;}else form.CancelButton=ok;
+                card.Controls.Add(row,0,2);form.Controls.Add(card);
+                return (owner==null?form.ShowDialog():form.ShowDialog(owner))==DialogResult.OK;
+            }
+        }
     }
     internal sealed class BrandMark : Control {
         readonly Icon mark;
@@ -140,6 +159,7 @@ namespace LoLReady {
         public event EventHandler InvalidChoice;
         public Func<string,Image> PortraitProvider {get;set;}
         public Color Accent {get;set;}
+        public void RefreshLanguage(){cue.Text=L.T("Search champion…");if(list!=null)ShowMatches(!editing);Invalidate();}
         public void RefreshPortrait(){Invalidate();if(list!=null&&!list.IsDisposed)list.Invalidate();}
         public ChampionPicker(){
             SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
@@ -157,7 +177,7 @@ namespace LoLReady {
                     if(list==null)ShowMatches(true);
                     else if(matches.Length>0){int index=Math.Max(0,list.SelectedIndex);list.SelectedIndex=Math.Max(0,Math.Min(matches.Length-1,index+(e.KeyCode==Keys.Down?1:-1)));}
                     e.Handled=true;e.SuppressKeyPress=true;
-                }else if(e.KeyCode==Keys.Enter&&list!=null){ChooseSelected();e.Handled=true;e.SuppressKeyPress=true;}
+                }else if(e.KeyCode==Keys.Enter){if(list!=null)ChooseSelected();e.Handled=true;e.SuppressKeyPress=true;}
                 else if(e.KeyCode==Keys.Escape){EndEdit();e.Handled=true;e.SuppressKeyPress=true;}
             };
             Resize+=(s,e)=>Place();Place();
@@ -178,9 +198,9 @@ namespace LoLReady {
             if(editing&&input.Focused)ShowMatches(false);
         }
         void OnInvalid(){var handler=InvalidChoice;if(handler!=null)handler(this,EventArgs.Empty);}
-        void Place(){if(input==null||arrow==null||cue==null)return;input.SetBounds(51,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(12,Width-88),input.PreferredHeight);arrow.SetBounds(Math.Max(1,Width-32),4,28,Math.Max(21,Height-8));cue.Bounds=input.Bounds;UpdateCue();if(list!=null)PositionList();}
-        protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,input!=null&&input.Focused?Accent:committed.Length>0?Color.FromArgb(65,83,104):Palette.Line);
-            int size=Math.Max(24,Math.Min(37,Height-10));Image image=committed.Length>0&&PortraitProvider!=null?PortraitProvider(committed):null;
+        void Place(){if(input==null||arrow==null||cue==null)return;input.SetBounds(59,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(12,Width-96),input.PreferredHeight);arrow.SetBounds(Math.Max(1,Width-32),4,28,Math.Max(21,Height-8));cue.Bounds=input.Bounds;UpdateCue();if(list!=null)PositionList();}
+        protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,input!=null&&input.Focused?Accent:committed.Length>0?Palette.Blend(Palette.Line,Accent,.35f):Palette.Line);
+            int size=Math.Max(24,Math.Min(44,Height-10));Image image=committed.Length>0&&PortraitProvider!=null?PortraitProvider(committed):null;
             Palette.Portrait(e.Graphics,new Rectangle(7,(Height-size)/2,size,size),image,Accent);}
         void ShowMatches(bool all){
             if(disposed||!IsHandleCreated)return;

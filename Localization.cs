@@ -6,6 +6,13 @@ namespace LoLReady {
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
             {"Language","Dil"},
             {"Settings","Ayarlar"},
+            {"Looking for client","İstemci aranıyor"},
+            {"Install now","Şimdi yükle"},
+            {"OK","Tamam"},
+            {"Close to system tray","Sistem tepsisine al"},
+            {"Launch at sign-in","Oturum açıldığında çalıştır"},
+            {"Keep running when the window closes","Pencere kapanınca açık kal"},
+            {"BAN","BAN"},
             {"Windows integration","Windows entegrasyonu"},
             {"Start with Windows","Windows ile başlat"},
             {"Close to system tray (keep running)","Kapatınca sistem tepsisine al (çalışmaya devam et)"},

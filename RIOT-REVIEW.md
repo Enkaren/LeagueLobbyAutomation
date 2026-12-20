@@ -19,3 +19,5 @@ Before public release, could you clarify whether each of these four automated ac
 ## Endpoint inventory (for registration)
 
 See Engine.cs for the full, current definitions and request methods. The app reads gameflow phase, ready-check state, champion-select session, pickable/bannable champion IDs and champion summary/portraits; it writes ready-check acceptance and champion-select actions (including completion), with alternate local lobby-team-builder routes where available. The exact endpoint list must be included in the product submission and kept updated.
+
+Portrait fallback: when the local asset endpoint is unavailable, the prototype retrieves public versions, champion metadata and champion square images from Riot Data Dragon. No LCU credentials or API key are sent to that service. No change to automated lobby actions.
