@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.11 — First-launch risk notice (Preview)
+
+- Display a centered, localized warning about Riot endorsement and account penalties before starting the client automation worker. Users can acknowledge the warning or exit.
+- Remember acknowledgement locally, also requiring existing users to acknowledge once after updating. Keep the warning visible if writing preferences fails.
+- Cover default and migrated acknowledgement state, persistence, failed writes and translated messages in self-tests. Public binary release remains blocked pending Riot review.
+
 ## 0.4.10 — Champion picker icon polish (Preview)
 
 - Replace text-glyph clear and dropdown buttons with matching integrated vector icons, consistent hit areas, subtle hover feedback and an animated chevron.
