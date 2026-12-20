@@ -1,0 +1,17 @@
+# LeagueLobbyAutomation (LoL Ready)
+
+[English](README.md)
+
+Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır.
+
+- Otomatik maç kabulü, şampiyon seçimi, kilitleme ve ban seçenekleri.
+- Üçer seçim ve ban önceliği; yerel ayar kaydı.
+- Aranabilir şampiyon listesi, istemciden alınan portreler.
+- İngilizce ve Türkçe arayüz; EN / TR butonundan dili seçip yeniden başlat.
+- Küçültüldüğünde çalışır, kapatıldığında otomasyon durur.
+
+Windows ve .NET Framework 4.8 gereklidir. Uygulamayı kapatıp `Start.bat` ile derle ve başlat. Git üzerinden alınan klasörde `Update.bat` güncellemeyi çekip yeniden derler. Ayarlar `%LOCALAPPDATA%\LoLReady` klasöründedir.
+
+Bu araç Riot Games tarafından onaylanmamıştır. Otomasyon Riot politikalarına aykırı olabilir ve hesap yaptırımı riski taşır. [Riot üçüncü parti uygulama politikası](https://support.riotgames.com/tr-tr/riot/events/third-party-applications/). İstemci görsellerini yeniden dağıtmayın.
+
+Geliştirme, sınırlamalar ve güvenlik ayrıntıları için [İngilizce belgeye](README.md) bakın.

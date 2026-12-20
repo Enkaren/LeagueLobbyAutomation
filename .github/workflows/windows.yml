@@ -1,0 +1,21 @@
+name: Windows build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run self-tests
+        shell: cmd
+        run: Build.bat
+      - name: Upload tested executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: LoLReady-win
+          path: LoLReady.exe
+          if-no-files-found: error

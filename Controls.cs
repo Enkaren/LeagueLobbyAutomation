@@ -146,7 +146,7 @@ namespace LoLReady {
             BackColor=Palette.Card;Height=48;MinimumSize=new Size(100,42);Accent=Palette.Gold;
             input=new TextBox{BorderStyle=BorderStyle.None,BackColor=Palette.Input,ForeColor=Palette.Text,Font=new Font("Segoe UI",10.5F)};
             arrow=new ActionButton{Text="▾",Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=false};
-            cue=new Label{Text="Şampiyon ara…",BackColor=Palette.Input,ForeColor=Palette.Muted,Font=new Font("Segoe UI",9F),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.IBeam};
+            cue=new Label{Text=L.T("Search champion…"),BackColor=Palette.Input,ForeColor=Palette.Muted,Font=new Font("Segoe UI",9F),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.IBeam};
             Controls.Add(input);Controls.Add(arrow);Controls.Add(cue);cue.BringToFront();cue.Click+=(s,e)=>{input.Focus();ShowMatches(true);};
             input.TextChanged+=(s,e)=>{if(internalChange)return;UpdateCue();editing=true;if(committed.Length>0){committed="";OnTextChanged(EventArgs.Empty);}ShowMatches(false);};
             input.GotFocus+=(s,e)=>{UpdateCue();Invalidate();};
@@ -203,7 +203,7 @@ namespace LoLReady {
             }
             list.BeginUpdate();list.Items.Clear();
             if(matches.Length>0){list.Items.AddRange(matches.Cast<object>().ToArray());list.SelectedIndex=0;}
-            else list.Items.Add(choices.Length==0?"Şampiyon listesi bekleniyor…":"Eşleşen şampiyon yok");
+            else list.Items.Add(choices.Length==0?L.T("Waiting for champion list…"):L.T("No matching champions"));
             list.EndUpdate();PositionList();list.BringToFront();
         }
         [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
