@@ -411,7 +411,7 @@ namespace LoLReady {
                 var box=new ChampionPicker{Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2),AccessibleName=L.T(title)+" "+(i+1),Accent=accent,PortraitProvider=GetPortrait,DisplayName=DisplayChampion,EnglishName=EnglishChampion,LocalName=LocalChampion};
                 box.Text=ChampionPreference.Token(ids,values,i);
                 box.TextChanged+=(s,e)=>{if(loading)return;selectionWarning=false;RefreshOptions();saveTimer.Stop();saveTimer.Start();saveLabel.ForeColor=Muted;SetSave("Saving…");};
-                box.InvalidChoice+=(s,e)=>{selectionWarning=true;RefreshOptions();saveTimer.Stop();saveTimer.Start();saveLabel.ForeColor=Color.FromArgb(255,191,123);SetSave("Please choose a valid champion from the list.");};
+                box.InvalidChoice+=(s,e)=>{selectionWarning=true;saveLabel.ForeColor=Color.FromArgb(255,191,123);SetSave("Please choose a valid champion from the list.");};
                 boxes[i]=box;row.Controls.Add(box,1,0);grid.Controls.Add(row,0,i+1);
             }
             return grid;

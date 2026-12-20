@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.9 — Champion picker search and selection (Preview)
+
+- Show committed picks and bans as non-editable summaries. Clicking a field opens search and the filtered roster; selecting a result closes search immediately.
+- Keep the saved champion and portrait intact while typing, restore the prior choice on cancel or unmatched search, and clear only with the explicit × button.
+- Extend regression checks for selection, cancellation, invalid input and explicit clearing. No engine action changes or public release.
+
 ## 0.4.8 — Standalone update groundwork (Preview)
 
 - Select the Git source updater for checkouts and a GitHub Releases updater for standalone executables. Preserve the existing confirmation and background update checks.

@@ -189,6 +189,23 @@ namespace LoLReady {
             Check(ChampionSearch.Find(names,"ya",false).SequenceEqual(new[]{"Yasuo"}),"search partial");
             Check(ChampionSearch.Find(names,"LI",false).SequenceEqual(new[]{"Lissandra"}),"search case insensitive");
             Check(ChampionSearch.Find(names,"zz",false).Length==0,"search no match");
+            using(var picker=new ChampionPicker()){
+                picker.SetChoices(new[]{"157","777"});picker.Text="157";
+                int changes=0,warnings=0;picker.TextChanged+=(sender,eventArgs)=>changes++;picker.InvalidChoice+=(sender,eventArgs)=>warnings++;
+                var search=picker.Controls.OfType<System.Windows.Forms.TextBox>().Single();
+                Check(!picker.IsSearching&&!search.Visible,"selected champion is not editable");
+                picker.BeginSearch();search.Text="unknown";
+                Check(picker.IsSearching&&picker.Text=="157"&&changes==0,"search does not overwrite committed champion");
+                picker.EndEdit(true);
+                Check(picker.Text=="157"&&!picker.IsSearching&&!search.Visible&&changes==0&&warnings==1,"unmatched search restores previous champion");
+                picker.BeginSearch();search.Text="Yon";picker.EndEdit(false);
+                Check(picker.Text=="157"&&warnings==1&&changes==0,"escape keeps previous champion");
+                picker.BeginSearch();search.Text="777";
+                Check(!picker.Choose("invalid")&&picker.Choose("777")&&picker.Text=="777"&&!picker.IsSearching&&!search.Visible&&changes==1,"only explicit valid list choice commits and closes search");
+                picker.ClearChoice();Check(picker.Text==""&&changes==2,"explicit clear removes preference");
+                picker.BeginSearch();search.Text="unknown";picker.EndEdit(true);
+                Check(picker.Text==""&&changes==2&&warnings==2,"invalid search in empty slot remains empty");
+            }
             Check(ChampionSearch.Canonical(names,"yas")==null&&ChampionSearch.Canonical(names,"yasuo")=="Yasuo","strict champion validation");
             double time=0;var logs=new List<string>();
             var f=new Fake();var cfg=new Options{Accept=true,Pick=true,Lock=true,Ban=true,Picks=new[]{1,99,103},Bans=new[]{157}};

@@ -11,7 +11,7 @@
 
 - Optional match acceptance, champion selection, lock-in and banning.
 - Three prioritized picks and bans, saved locally by standard champion ID. Existing name-based preferences migrate when matched unambiguously.
-- Searchable champion picker with official localized names from Riot Data Dragon, English and local-client name search, smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
+- Searchable champion picker: click a preference to search, select a result to commit it, or use × to clear. Cancelling or leaving an unmatched query restores the previous choice. Official localized names from Riot Data Dragon, English and local-client name search, smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
 - Native Windows folder picker, connection status, local Riot ID display and activity log with full-entry hover text. Compact dashboard layout adapts to smaller desktop work areas.
 - Optional Windows startup (off by default), close-to-system-tray (on by default), silent tray notification, single-click restore. Use Exit in the tray menu to stop the app.
 
