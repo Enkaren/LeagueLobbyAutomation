@@ -30,6 +30,11 @@ namespace LoLReady {
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            Check(GitUpdater.IsSafeTarget(new string('a',40),new string('b',40)),"distinct commit SHAs");
+            Check(!GitUpdater.IsSafeTarget(new string('a',40),"main & calc"),"reject invalid target");
+            Check(!GitUpdater.IsSafeTarget(new string('a',40),new string('a',40)),"reject same commit");
+            Check(GitUpdater.IsExpectedOrigin("https://github.com/Enkaren/LeagueLobbyAutomation.git"),"allowed origin");
+            Check(!GitUpdater.IsExpectedOrigin("https://example.com/other.git"),"reject other origin");
             string[] names={"Yasuo","Yone","Malzahar","LeBlanc","Lissandra"};
             L.Turkish=false;Check(L.T("Dashboard")=="Dashboard","English default");
             L.Turkish=true;Check(L.T("Dashboard")=="Kontrol paneli","Turkish locale");

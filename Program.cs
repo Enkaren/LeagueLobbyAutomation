@@ -52,10 +52,11 @@ namespace LoLReady {
         readonly Saved saved;
         Options options=new Options();
         int accepted,picked,locked,banned;
-        bool loading=true,closing=false,selectionWarning=false;
+        bool loading=true,closing=false,selectionWarning=false,checkingUpdate=false;
+        Button updateButton;
 
         public MainForm() {
-            Text="LoL Ready • v0.3.5"; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815; MinimumSize=new Size(1010,755);
+            Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815; MinimumSize=new Size(1010,755);
             AutoScaleMode=AutoScaleMode.None;
             BackColor=Bg; ForeColor=TextColor; Font=new Font("Segoe UI",10F); StartPosition=FormStartPosition.CenterScreen;
             ShowIcon=true;ShowInTaskbar=true;try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
@@ -70,17 +71,17 @@ namespace LoLReady {
             windowLayout.RowStyles.Add(new RowStyle(SizeType.Absolute,49));
             windowLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             outer.Margin=Padding.Empty;windowLayout.Controls.Add(outer,0,1);Controls.Add(windowLayout);
-            var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,8)};
-            header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,194));
+            var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0,0,0,8)};
+            header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,194));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,132));
             var brand=LabelOf(L.T("Dashboard"),TextColor,23,true);brand.Dock=DockStyle.Fill;brand.TextAlign=ContentAlignment.MiddleLeft;
             connection=LabelOf(L.T("●  Looking for client"),Muted,10,true);connection.Dock=DockStyle.Fill;connection.TextAlign=ContentAlignment.MiddleCenter;
             activeCount=LabelOf(L.T("0 / 4 active"),Muted,10,true);activeCount.TextAlign=ContentAlignment.MiddleCenter;
             var activeChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,10,0,10),Padding=new Padding(6)};activeChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));activeChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));activeChip.Controls.Add(activeCount,0,0);
             var connectionChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,10,0,10),Padding=new Padding(6)};connectionChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));connectionChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));connectionChip.Controls.Add(connection,0,0);
-            header.Controls.Add(brand,0,0);header.Controls.Add(activeChip,1,0);header.Controls.Add(connectionChip,2,0);outer.Controls.Add(header,0,0);
+            header.Controls.Add(brand,0,0);header.Controls.Add(activeChip,1,0);header.Controls.Add(connectionChip,2,0);updateButton=MakeButton(L.T("Check updates"));updateButton.Margin=new Padding(8,10,0,10);updateButton.Click+=(s,e)=>CheckUpdates(true);header.Controls.Add(updateButton,3,0);outer.Controls.Add(header,0,0);
             var chrome=new Panel{Dock=DockStyle.Top,Height=49,BackColor=Bg};
             var mark=new BrandMark{Dock=DockStyle.Left,Width=52};
-            var title=LabelOf("LoL Ready   ·   v0.3.5",TextColor,11,true);title.Dock=DockStyle.Fill;
+            var title=LabelOf("LoL Ready   ·   v"+GitUpdater.Version,TextColor,11,true);title.Dock=DockStyle.Fill;
             var closeButton=new ChromeButton{Glyph="close",IsClose=true,Dock=DockStyle.Right,Width=47,AccessibleName=L.T("Close")};
             maximizeButton=new ChromeButton{Glyph="max",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Maximize or restore")};
             var minimizeButton=new ChromeButton{Glyph="min",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Minimize")};
@@ -161,8 +162,25 @@ namespace LoLReady {
             portraits=new PortraitCache(UI,RefreshPortraits);
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
-            Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();};
+            Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);};
             FormClosing+=(s,e)=>{closing=true;stop.Set();saveTimer.Stop();Persist();if(portraits!=null)portraits.Dispose();};
+        }
+        void CheckUpdates(bool manual){
+            if(checkingUpdate||closing)return;
+            checkingUpdate=true;updateButton.Enabled=false;updateButton.Text=L.T("Checking…");
+            var thread=new Thread(()=>{
+                UpdateInfo info=null;try{info=GitUpdater.Check();}catch(Exception){}
+                UI(()=>{
+                    checkingUpdate=false;updateButton.Enabled=true;updateButton.Text=L.T("Check updates");
+                    if(info==null){if(manual)MessageBox.Show(this,L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),L.T("Software update"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
+                    if(!info.Available){if(manual)MessageBox.Show(this,L.T("You are up to date."),L.T("Software update"));return;}
+                    updateButton.Text=L.T("Update available");
+                    string detail=String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version;
+                    if(MessageBox.Show(this,L.T("A new update is available:")+" "+detail+Environment.NewLine+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),L.T("Software update"),MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    try{DisableAll();Persist();GitUpdater.Launch(info);Close();}
+                    catch(Exception){MessageBox.Show(this,L.T("Could not launch the updater. Close the app and run Update.bat."),L.T("Software update"),MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+                });
+            }){IsBackground=true,Name="Update check"};thread.Start();
         }
         void TitleDown(object sender,MouseEventArgs e){
             if(e.Button!=MouseButtons.Left)return;
@@ -347,6 +365,7 @@ namespace LoLReady {
     }
     public static class Program {
         [STAThread] public static void Main(string[] args) {
+            if(args.Length>0&&args[0]=="--apply-update"){GitUpdater.Apply(args);return;}
             if(args.Contains("--self-test")) {
                 try { SelfTests.Run();File.WriteAllText("test-result.txt","PASS — all engine tests passed.");}
                 catch(Exception e){File.WriteAllText("test-result.txt","FAIL — "+e.Message);Environment.ExitCode=1;}

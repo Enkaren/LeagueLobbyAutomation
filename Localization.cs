@@ -5,6 +5,18 @@ namespace LoLReady {
         public static bool Turkish { get; set; }
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
             {"Language","Dil"},
+            {"Check updates","Güncellemeleri denetle"},
+            {"Update installed. Start LoLReady.exe manually.","Güncelleme kuruldu. LoLReady.exe dosyasını elle başlat."},
+            {"Checking…","Kontrol ediliyor…"},
+            {"Update available","Güncelleme var"},
+            {"Software update","Yazılım güncellemesi"},
+            {"Update check unavailable. Use an authenticated, clean Git checkout of main.","Güncelleme kontrol edilemedi. GitHub girişinin yapıldığı, değişiklik içermeyen main dalını kullan."},
+            {"You are up to date.","Uygulama güncel."},
+            {"A new update is available:","Yeni güncelleme mevcut:"},
+            {"Install now? Automation will stop, the app will close, build and reopen.","Şimdi yükle? Otomasyon duracak; uygulama kapanıp derlenecek ve tekrar açılacak."},
+            {"Could not launch the updater. Close the app and run Update.bat.","Güncelleyici açılamadı. Uygulamayı kapatıp Update.bat dosyasını çalıştır."},
+            {"Update failed. Source changes were rolled back. Start the app again.","Güncelleme başarısız. Kaynak değişiklikleri geri alındı. Uygulamayı tekrar aç."},
+            {"Update failed. Your settings were preserved. Close the app and use Update.bat to retry.","Güncelleme başarısız. Ayarların korundu. Tekrar denemek için uygulamayı kapatıp Update.bat çalıştır."},
             {"Language changes apply after restarting.","Dil değişikliği yeniden başlatınca uygulanır."},
             {"Dashboard","Kontrol paneli"},
             {"●  Looking for client","●  İstemci aranıyor"},
