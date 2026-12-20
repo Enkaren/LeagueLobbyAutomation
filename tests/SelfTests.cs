@@ -191,7 +191,7 @@ namespace LoLReady {
             Check(ChampionSearch.Find(names,"zz",false).Length==0,"search no match");
             using(var picker=new ChampionPicker()){
                 picker.SetChoices(new[]{"157","777"});picker.Text="157";
-                int changes=0,warnings=0;picker.TextChanged+=(sender,e)=>changes++;picker.InvalidChoice+=(sender,e)=>warnings++;
+                int changes=0,warnings=0;picker.TextChanged+=(sender,eventArgs)=>changes++;picker.InvalidChoice+=(sender,eventArgs)=>warnings++;
                 var search=picker.Controls.OfType<System.Windows.Forms.TextBox>().Single();
                 Check(!picker.IsSearching&&!search.Visible,"selected champion is not editable");
                 picker.BeginSearch();search.Text="unknown";
