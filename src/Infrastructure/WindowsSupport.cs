@@ -69,6 +69,18 @@ namespace LoLReady {
             }finally{if(result!=null)Marshal.ReleaseComObject(result);if(start!=null)Marshal.ReleaseComObject(start);if(dialog!=null)Marshal.ReleaseComObject(dialog);}
         }
     }
+    // Read-only local account identity. Never persist or log the response.
+    internal static class ClientIdentity {
+        internal const string Endpoint="/lol-summoner/v1/current-summoner";
+        internal static string Parse(object data){
+            string name=Json.Get(data,"gameName") as string,tag=Json.Get(data,"tagLine") as string;
+            if(String.IsNullOrWhiteSpace(name)||String.IsNullOrWhiteSpace(tag))return "";
+            name=name.Trim();tag=tag.Trim();
+            if(name.Length>64||tag.Length>16||name.Contains("#")||tag.Contains("#")||name.Any(Char.IsControl)||tag.Any(Char.IsControl))return "";
+            return name+"#"+tag;
+        }
+        internal static string Read(IClient client){return Parse(client.Request("GET",Endpoint));}
+    }
     // Prefetch the complete roster with bounded parallelism; visible picks take priority.
     internal sealed class PortraitCache : IDisposable {
         readonly string folder;

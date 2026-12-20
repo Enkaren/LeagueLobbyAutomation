@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4 — Interface Polish (Preview)
+
+- Display the active local Riot ID above the dashboard title using a read-only LCU identity request on a separate worker; clear it on disconnection and refresh it periodically. The ID remains in memory and is not logged, stored, or transmitted externally.
+- Refine card gradients, status chips, active switch states, portrait frames, action icons, activity timeline and danger-button emphasis.
+- Hide the portrait count when all images are ready; distinguish the selected language and make settings headers and save actions consistent.
+- Add regression tests for the read-only identity request, Unicode names, missing tags and malformed fields.
+
 ## 0.4.3 — Preview
 
 - Fix roster identity collisions between standard champions and same-name League Classic variants; the standard roster now retains base IDs, and legacy cached Classic IDs are repaired automatically.

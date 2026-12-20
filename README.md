@@ -12,7 +12,7 @@
 - Optional match acceptance, champion selection, lock-in and banning.
 - Three prioritized picks and bans, saved locally.
 - Searchable champion picker with smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
-- Native Windows folder picker, connection status and activity log.
+- Native Windows folder picker, connection status, local Riot ID display and activity log.
 - Optional Windows startup (off by default), close-to-system-tray (on by default), silent tray notification, single-click restore. Use Exit in the tray menu to stop the app.
 
 ## Developer-only build (not a public release)
@@ -28,6 +28,8 @@ Use **Settings** to switch the language immediately, enable Windows startup, or 
 The app checks for updates on startup and every five minutes, without activating a window. Click the title-bar refresh icon to check manually or review an available update. Installation requires explicit confirmation in the dashboard. If the source is current but the executable version is older, the app offers a repair build. Before running Start.bat or Update.bat, fully exit from the system tray. The build checks for running LoLReady.exe, tests the new executable, retries replacement and preserves the previous executable. Local updater diagnostics are stored in update.log. Image-loading failures are recorded in portraits/portrait-errors.log (champion IDs, source labels and error types only). An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
 
 ## Local data and limitations
+
+The dashboard reads the signed-in player's Riot ID from the local client using `GET /lol-summoner/v1/current-summoner`. Only the display name and tagline are retained in memory for the header; they are not saved, logged or transmitted externally. The new read-only endpoint is listed in the [Riot review inventory](documentation/RIOT-REVIEW.md) and must be disclosed in the existing product submission.
 
 Champion preferences target the standard roster. League Classic variants with duplicate names are excluded from the standard list; legacy cached IDs are repaired when loading. Classic-specific automation is not supported.
 

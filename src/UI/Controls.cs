@@ -8,14 +8,15 @@ using System.Windows.Forms;
 namespace LoLReady {
     internal static class Palette {
         public static readonly Color Bg=Color.FromArgb(10,15,24), Card=Color.FromArgb(19,27,40),
-            Input=Color.FromArgb(13,20,32), Line=Color.FromArgb(47,65,85), Text=Color.FromArgb(233,238,246),
+            Input=Color.FromArgb(13,20,32), Line=Color.FromArgb(43,58,76), Text=Color.FromArgb(233,238,246),
             Muted=Color.FromArgb(151,166,187), Gold=Color.FromArgb(234,196,126), Green=Color.FromArgb(81,210,174), Rose=Color.FromArgb(238,141,151);
         public static Color Blend(Color a,Color b,float t){t=Math.Max(0,Math.Min(1,t));return Color.FromArgb((int)(a.R+(b.R-a.R)*t),(int)(a.G+(b.G-a.G)*t),(int)(a.B+(b.B-a.B)*t));}
         public static void Portrait(Graphics g,Rectangle rect,Image image,Color accent){
             if(rect.Width<2||rect.Height<2)return;
             Rounded(g,rect,8,Color.FromArgb(27,38,52),Color.FromArgb(54,70,89));
             if(image!=null){var state=g.Save();using(var path=Round(rect,8)){g.SetClip(path);g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(image,rect);}g.Restore(state);
-                using(var path=Round(rect,8))using(var pen=new Pen(accent,1F))g.DrawPath(pen,path);
+                using(var path=Round(rect,8))using(var pen=new Pen(Palette.Blend(Palette.Line,accent,.74f),1.2F))g.DrawPath(pen,path);
+                if(rect.Width>=32){var inset=Rectangle.Inflate(rect,-2,-2);using(var path=Round(inset,6))using(var pen=new Pen(Color.FromArgb(75,10,16,24)))g.DrawPath(pen,path);}
             }else{using(var pen=new Pen(Color.FromArgb(91,111,134),1.5F)){int x=rect.X+rect.Width/2,y=rect.Y+rect.Height/2;g.DrawEllipse(pen,x-4,y-8,8,8);g.DrawArc(pen,x-8,y+1,16,12,180,180);}}
         }
         public static GraphicsPath Round(Rectangle r,int radius) {
@@ -29,28 +30,67 @@ namespace LoLReady {
             using(var path=Round(r,radius))using(var brush=new SolidBrush(fill)){g.FillPath(brush,path);if(border.A>0)using(var pen=new Pen(border))g.DrawPath(pen,path);}
         }
     }
+    internal static class UiGlyph {
+        public static void Draw(Graphics g,string kind,Rectangle r,Color color){
+            if(String.IsNullOrEmpty(kind)||r.Width<8||r.Height<8)return;
+            var state=g.Save();g.TranslateTransform(r.X,r.Y);g.ScaleTransform(r.Width/20f,r.Height/20f);g.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var p=new Pen(color,1.6f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
+                if(kind=="accept"){g.DrawEllipse(p,2,2,16,16);g.DrawLines(p,new[]{new Point(6,10),new Point(9,13),new Point(14,7)});}
+                else if(kind=="pick"){g.DrawEllipse(p,4,4,12,12);g.DrawLine(p,10,1,10,19);g.DrawLine(p,1,10,19,10);}
+                else if(kind=="lock"){g.DrawArc(p,6,2,8,10,180,180);g.DrawRectangle(p,3,8,14,10);}
+                else if(kind=="ban"){g.DrawEllipse(p,2,2,16,16);g.DrawLine(p,4,16,16,4);}
+                else if(kind=="stop"){g.DrawRectangle(p,5,5,10,10);}
+                else if(kind=="copy"){g.DrawRectangle(p,6,5,11,13);g.DrawLines(p,new[]{new Point(13,2),new Point(2,2),new Point(2,15)});}
+                else if(kind=="clear"){g.DrawLine(p,3,5,17,5);g.DrawLines(p,new[]{new Point(5,5),new Point(6,18),new Point(14,18),new Point(15,5)});g.DrawLine(p,8,2,12,2);g.DrawLine(p,9,8,9,15);g.DrawLine(p,12,8,12,15);}
+                else if(kind=="settings"){g.DrawEllipse(p,6,6,8,8);for(int i=0;i<8;i++){double a=i*Math.PI/4;g.DrawLine(p,10+(float)Math.Cos(a)*7,10+(float)Math.Sin(a)*7,10+(float)Math.Cos(a)*9,10+(float)Math.Sin(a)*9);}g.DrawEllipse(p,3,3,14,14);}
+                else if(kind=="folder"){g.DrawLines(p,new[]{new Point(2,5),new Point(8,5),new Point(10,7),new Point(18,7),new Point(18,17),new Point(2,17),new Point(2,5)});}
+                else if(kind=="warn"){g.DrawPolygon(p,new[]{new Point(10,2),new Point(18,17),new Point(2,17)});g.DrawLine(p,10,7,10,12);g.DrawLine(p,10,14,10,15);}
+                else if(kind=="close"){g.DrawLine(p,5,5,15,15);g.DrawLine(p,15,5,5,15);}
+                else{g.DrawEllipse(p,2,2,16,16);g.DrawLine(p,10,9,10,14);g.DrawLine(p,10,6,10,7);}
+            }g.Restore(state);
+        }
+    }
     internal sealed class RoundedCard : TableLayoutPanel {
+        Color accent=Color.Empty;
+        public Color Accent{get{return accent;}set{if(accent==value)return;accent=value;Invalidate();}}
         public RoundedCard(){DoubleBuffered=true;BackColor=Palette.Card;SetStyle(ControlStyles.ResizeRedraw,true);}
         protected override void OnPaintBackground(PaintEventArgs e){
             e.Graphics.Clear(Parent==null?Palette.Bg:Parent.BackColor);
             var rect=new Rectangle(0,0,Width-1,Height-1);if(rect.Width<=0||rect.Height<=0)return;
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,Palette.Card,Palette.Card,90F)){e.Graphics.FillPath(fill,path);using(var pen=new Pen(Palette.Line))e.Graphics.DrawPath(pen,path);}
+            Color upper=Color.FromArgb(24,34,48),lower=Palette.Card;
+            if(!accent.IsEmpty)upper=Palette.Blend(upper,accent,.08f);
+            using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,upper,lower,90F)){
+                e.Graphics.FillPath(fill,path);using(var pen=new Pen(accent.IsEmpty?Palette.Line:Palette.Blend(Palette.Line,accent,.28f)))e.Graphics.DrawPath(pen,path);
+            }
         }
     }
     internal sealed class ActionButton : Button {
-        bool hover,down;
+        bool hover,down,emphasized;
+        public string Glyph{get;set;}
+        public Color Accent{get;set;}
+        public bool Emphasized{get{return emphasized;}set{if(emphasized==value)return;emphasized=value;Invalidate();}}
         float hoverAmount; readonly Stopwatch motion=new Stopwatch();float fromHover; readonly Timer animation=new Timer{Interval=16};
-        public ActionButton(){animation.Tick+=(s,e)=>{float target=hover?1:0;float t=Math.Min(1,(float)motion.Elapsed.TotalMilliseconds/150f);hoverAmount=fromHover+(target-fromHover)*SwitchRow.Ease(t);Invalidate();if(t>=1)animation.Stop();};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;}
+        public ActionButton(){animation.Tick+=(s,e)=>{float target=hover?1:0;float t=Math.Min(1,(float)motion.Elapsed.TotalMilliseconds/120f);hoverAmount=fromHover+(target-fromHover)*SwitchRow.Ease(t);Invalidate();if(t>=1)animation.Stop();};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;}
         protected override void OnMouseEnter(EventArgs e){hover=true;fromHover=hoverAmount;motion.Restart();animation.Start();base.OnMouseEnter(e);}
         protected override void OnMouseLeave(EventArgs e){hover=false;down=false;fromHover=hoverAmount;motion.Restart();animation.Start();base.OnMouseLeave(e);}
         protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
         protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
         protected override void OnPaint(PaintEventArgs e){
             e.Graphics.Clear(Parent==null?Palette.Card:Parent.BackColor);
-            Color color=down?Color.FromArgb(39,57,68):Palette.Blend(Color.FromArgb(25,36,49),Color.FromArgb(41,61,76),hoverAmount);
-            Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,color,Focused?Palette.Gold:Palette.Blend(Palette.Line,Palette.Green,hoverAmount*.35f));
-            TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Enabled?ForeColor:Palette.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            Color accent=Accent.IsEmpty?Palette.Green:Accent;
+            Color baseColor=emphasized?Palette.Blend(Color.FromArgb(25,36,49),accent,.16f):Color.FromArgb(25,36,49);
+            Color color=down?Palette.Blend(baseColor,accent,.22f):Palette.Blend(baseColor,Palette.Blend(baseColor,accent,.17f),hoverAmount);
+            Color border=emphasized?Palette.Blend(Palette.Line,accent,.62f):Palette.Blend(Palette.Line,accent,hoverAmount*.35f);
+            if(Focused&&ShowFocusCues)border=Palette.Gold;
+            Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,color,border);
+            Color fg=Enabled?ForeColor:Palette.Muted;
+            if(!String.IsNullOrEmpty(Glyph)&&Width>32){
+                int textWidth=TextRenderer.MeasureText(Text,Font).Width;
+                int start=Math.Max(7,(Width-Math.Min(Width-14,textWidth+22))/2);
+                UiGlyph.Draw(e.Graphics,Glyph,new Rectangle(start,(Height-15)/2,15,15),fg);
+                TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(start+21,0,Math.Max(1,Width-start-26),Height),fg,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+            }else TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,fg,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
         }
         protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();}base.Dispose(disposing);}
     }
@@ -72,10 +112,13 @@ namespace LoLReady {
         protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
         protected override void OnPaint(PaintEventArgs e){
             e.Graphics.Clear(Palette.Card);
-            if(hover&&Enabled)Palette.Rounded(e.Graphics,new Rectangle(1,1,Width-3,Height-3),7,Color.FromArgb(32,38,47),Color.Transparent);
+            if(Enabled&&(hover||progress>0)){
+                Color tint=Palette.Blend(Palette.Card,Palette.Green,progress*.075f+(hover ? .045f : 0f));
+                Palette.Rounded(e.Graphics,new Rectangle(1,1,Width-3,Height-3),8,tint,Color.Transparent);
+            }
             int right=Width-62;int top=Math.Max(1,(Height-39)/2);
             int iconY=Math.Max(1,(Height-30)/2);Color accent=Kind=="ban"?Palette.Rose:Kind=="lock"?Palette.Gold:Palette.Green;
-            Palette.Rounded(e.Graphics,new Rectangle(4,iconY,30,30),8,Color.FromArgb(27,42,56),Color.Transparent);
+            Palette.Rounded(e.Graphics,new Rectangle(4,iconY,30,30),8,Palette.Blend(Color.FromArgb(27,42,56),accent,Enabled?progress*.14f:0f),Color.Transparent);
             using(var pen=new Pen(Enabled?accent:Palette.Muted,1.5F)){
                 int ix=19,iy=iconY+15;
                 if(Kind=="accept"){e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix-1,iy+4),new Point(ix+5,iy-4)});}
@@ -89,7 +132,7 @@ namespace LoLReady {
             TextRenderer.DrawText(e.Graphics,Text,titleFont,main,Enabled?Palette.Text:Palette.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(e.Graphics,Subtitle??"",detailFont,sub,Palette.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             int x=Width-58,y=(Height-26)/2;float amount=Enabled?progress:0;Color track=Palette.Blend(Color.FromArgb(42,54,70),Color.FromArgb(27,152,122),amount);
-            Palette.Rounded(e.Graphics,new Rectangle(x,y,49,26),13,track,Focused?Palette.Gold:Color.FromArgb(58,75,91));
+            Palette.Rounded(e.Graphics,new Rectangle(x,y,49,26),13,track,Focused&&ShowFocusCues?Palette.Gold:Color.FromArgb(58,75,91));
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Palette.Blend(Color.FromArgb(148,158,176),Color.FromArgb(228,255,246),amount)))e.Graphics.FillEllipse(b,x+4+23f*amount,y+4,18,18);
         }
         protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();titleFont.Dispose();detailFont.Dispose();}base.Dispose(disposing);}
