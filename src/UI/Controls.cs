@@ -57,12 +57,12 @@ namespace LoLReady {
     internal sealed class SwitchRow : Control {
         bool active;float progress,from;readonly Stopwatch clock=new Stopwatch();readonly Timer animation=new Timer{Interval=15};
         internal static float Ease(float t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
-        public bool Active {get{return active;}set{if(active==value)return;active=value;from=progress;clock.Restart();animation.Start();Invalidate();}}
+        public bool Active {get{return active;}set{if(active==value)return;active=value;if(!IsHandleCreated||!Visible){progress=from=value?1f:0f;animation.Stop();clock.Reset();}else{from=progress;clock.Restart();animation.Start();}Invalidate();}}
         public string Subtitle {get;set;}
         public string Kind {get;set;}
         bool hover;
         readonly Font titleFont=new Font("Segoe UI",10F,FontStyle.Bold), detailFont=new Font("Segoe UI",9F);
-        public SwitchRow(){animation.Tick+=(s,e)=>{float target=active?1:0;float t=Math.Min(1,(float)clock.Elapsed.TotalMilliseconds/190f);progress=from+(target-from)*Ease(t);Invalidate();if(t>=1){animation.Stop();clock.Stop();}};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;Cursor=Cursors.Hand;}
+        public SwitchRow(){animation.Tick+=(s,e)=>{float target=active?1:0;float t=Math.Min(1,(float)clock.Elapsed.TotalMilliseconds/145f);progress=from+(target-from)*Ease(t);Invalidate();if(t>=1){animation.Stop();clock.Stop();}};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;Cursor=Cursors.Hand;}
         protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
         protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
         protected override void OnMouseClick(MouseEventArgs e){if(e.Button==MouseButtons.Left)Focus();base.OnMouseClick(e);}
@@ -146,8 +146,13 @@ namespace LoLReady {
             using(var pen=new Pen(Palette.Text,1.4F)){
                 if(Glyph=="close"){e.Graphics.DrawLine(pen,x-5,y-5,x+5,y+5);e.Graphics.DrawLine(pen,x+5,y-5,x-5,y+5);}
                 else if(Glyph=="gear"){
-                    e.Graphics.DrawEllipse(pen,x-6,y-6,12,12);e.Graphics.DrawEllipse(pen,x-2,y-2,4,4);
-                    for(int i=0;i<8;i++){double a=i*Math.PI/4;e.Graphics.DrawLine(pen,x+(float)Math.Cos(a)*6,y+(float)Math.Sin(a)*6,x+(float)Math.Cos(a)*9,y+(float)Math.Sin(a)*9);}
+                    var teeth=new PointF[32];
+                    for(int i=0;i<32;i++){
+                        double a=(i/4*4+i%4)*Math.PI/16-Math.PI/2;
+                        float r=(i%4==1||i%4==2)?10f:7.5f;
+                        teeth[i]=new PointF(x+(float)Math.Cos(a)*r,y+(float)Math.Sin(a)*r);
+                    }
+                    pen.LineJoin=LineJoin.Round;e.Graphics.DrawPolygon(pen,teeth);e.Graphics.DrawEllipse(pen,x-3,y-3,6,6);
                     if(HasUpdate)using(var b=new SolidBrush(Palette.Green))e.Graphics.FillEllipse(b,x+8,y-10,6,6);
                 }
                 else if(Glyph=="min")e.Graphics.DrawLine(pen,x-6,y+3,x+6,y+3);

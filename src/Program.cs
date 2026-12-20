@@ -63,7 +63,7 @@ namespace LoLReady {
         bool manualRequested;UpdateInfo pendingUpdate;
         Form settingsWindow,pathWindow;
         RoundedCard updatePanel;
-        Label updateMessage;
+        Label updateMessage,updateTitle,updateVersions;
         Button updateInstall;
         UpdateInfo offeredUpdate;
         TrayToast toast;
@@ -118,7 +118,7 @@ namespace LoLReady {
             foreach(Control c in new Control[]{chrome,mark,title}){c.MouseDown+=TitleDown;c.MouseMove+=TitleMove;c.MouseUp+=TitleUp;c.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)QueueMaximize();};}
             chrome.Controls.Add(title);chrome.Controls.Add(mark);chrome.Controls.Add(updateButton);chrome.Controls.Add(minimizeButton);chrome.Controls.Add(maximizeButton);chrome.Controls.Add(closeButton);
             chrome.Dock=DockStyle.Fill;chrome.Margin=Padding.Empty;windowLayout.Controls.Add(chrome,0,0);
-            Resize+=(s,e)=>{maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();};
+            Resize+=(s,e)=>{maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();PositionUpdatePanel();};
 
             var setup=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,10)};
             setup.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,322));setup.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -188,7 +188,7 @@ namespace LoLReady {
             var halt=LocalButton("Stop all");halt.ForeColor=Color.FromArgb(255,190,194);halt.Click+=(s,e)=>DisableAll();footer.Controls.Add(halt,3,0);
             outer.Controls.Add(footer,0,2);
             saveTimer.Interval=400;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Persist();};
-            portraits=new PortraitCache(UI,()=>{});portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
+            portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
             Shown+=(s,e)=>{var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);updateTimer.Start();};
@@ -231,22 +231,26 @@ namespace LoLReady {
             }){IsBackground=true,Name="Update check"};thread.Start();
         }
         void OfferUpdate(UpdateInfo info){
-            string detail=String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version;
-            ShowUpdatePanel(L.T("A new update is available:")+" "+detail+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),info);
+            ShowUpdatePanel(L.T("Install now? Automation will stop, the app will close, build and reopen."),info);
         }
         void CloseUpdatePanel(){
             if(updatePanel==null)return;
             var panel=updatePanel;updatePanel=null;offeredUpdate=null;Controls.Remove(panel);panel.Dispose();
         }
+        void PositionUpdatePanel(){
+            if(updatePanel==null)return;
+            updatePanel.Location=new Point(Math.Max(8,(ClientSize.Width-updatePanel.Width)/2),Math.Max(42,(ClientSize.Height-updatePanel.Height)/2));
+        }
         void ShowUpdatePanel(string message,UpdateInfo info){
             if(closing||!Visible)return;
             offeredUpdate=info;
             if(updatePanel==null){
-                var panel=new RoundedCard{Size=new Size(450,188),Anchor=AnchorStyles.Top|AnchorStyles.Right,ColumnCount=1,RowCount=3,Padding=new Padding(16,12,16,12)};
-                panel.Location=new Point(Math.Max(8,ClientSize.Width-panel.Width-18),52);
-                panel.RowStyles.Add(new RowStyle(SizeType.Absolute,32));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
-                panel.Controls.Add(LabelOf(L.T("Software update"),Green,13,true),0,0);
-                updateMessage=LabelOf("",TextColor,10,false);panel.Controls.Add(updateMessage,0,1);
+                var panel=new RoundedCard{Size=new Size(500,248),Anchor=AnchorStyles.None,ColumnCount=1,RowCount=4,Padding=new Padding(22,16,22,16)};
+                panel.RowStyles.Add(new RowStyle(SizeType.Absolute,40));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,52));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+                updateTitle=LabelOf(L.T("Software update"),Green,17,true);panel.Controls.Add(updateTitle,0,0);
+                var versionCard=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Padding=new Padding(10,4,10,4),Margin=new Padding(0,3,0,5)};
+                updateVersions=LabelOf("",Gold,12,true);updateVersions.TextAlign=ContentAlignment.MiddleCenter;versionCard.Controls.Add(updateVersions,0,0);panel.Controls.Add(versionCard,0,1);
+                updateMessage=LabelOf("",TextColor,10,false);panel.Controls.Add(updateMessage,0,2);
                 var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
                 updateInstall=MakeButton(L.T("Install now"));updateInstall.Dock=DockStyle.None;updateInstall.Size=new Size(130,34);updateInstall.ForeColor=Green;
                 var dismiss=MakeButton(L.T("Close"));dismiss.Dock=DockStyle.None;dismiss.Size=new Size(100,34);dismiss.Click+=(s,e)=>CloseUpdatePanel();
@@ -256,10 +260,12 @@ namespace LoLReady {
                     try{DisableAll();Persist();GitUpdater.Launch(candidate);forceExit=true;Close();}
                     catch(Exception){updateInstall.Enabled=true;updateMessage.Text=L.T("Could not launch the updater. Close the app and run Update.bat.");}
                 };
-                actions.Controls.Add(updateInstall);actions.Controls.Add(dismiss);panel.Controls.Add(actions,0,2);
+                actions.Controls.Add(updateInstall);actions.Controls.Add(dismiss);panel.Controls.Add(actions,0,3);
                 updatePanel=panel;Controls.Add(panel);
             }
-            updateMessage.Text=message;updateInstall.Visible=info!=null;updateInstall.Enabled=info!=null;updatePanel.BringToFront();
+            updateTitle.Text=L.T(info==null?"Software update":"Update available");
+            updateVersions.Text=L.T("Installed")+": v"+GitUpdater.Version+(info==null?"":"     →     "+L.T("Available")+": "+(String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version));
+            updateMessage.Text=message;updateInstall.Visible=info!=null;updateInstall.Enabled=info!=null;PositionUpdatePanel();updatePanel.BringToFront();
         }
         void TitleDown(object sender,MouseEventArgs e){
             if(e.Button!=MouseButtons.Left)return;
@@ -373,7 +379,7 @@ namespace LoLReady {
         }
         void ChooseSettings(){
             if(settingsWindow!=null&&!settingsWindow.IsDisposed){settingsWindow.Activate();return;}
-            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(530,360),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
+            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(530,360),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(22,14,22,14)};
                 foreach(int height in new[]{44,76,32,58,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
                 var heading=LabelOf(L.T("Settings"),TextColor,17,true);shell.Controls.Add(heading,0,0);
@@ -399,11 +405,11 @@ namespace LoLReady {
                     catch{ShowToast(L.T("Settings"),L.T("Startup setting could not be changed."),Screen.FromControl(dialog).WorkingArea);return;}
                     saved.CloseToTray=tray.Active;trayIcon.Visible=saved.CloseToTray;Persist();dialog.Close();
                 };
-                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;};dialog.Show(this);
+                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
         }
         void ChoosePath(){
             if(pathWindow!=null&&!pathWindow.IsDisposed){pathWindow.Activate();return;}
-            var dialog=new Form{Text=L.T("Connection settings"),ClientSize=new Size(560,318),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=new Font("Segoe UI",10F)};pathWindow=dialog;
+            var dialog=new Form{Text=L.T("Connection settings"),ClientSize=new Size(560,318),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=new Font("Segoe UI",10F)};pathWindow=dialog;
                 dialog.Icon=Icon;string selected=saved.Path??"";
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(20,12,20,16)};
                 shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,44));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,75));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,43));
@@ -442,7 +448,7 @@ namespace LoLReady {
                 var cancel=MakeButton(L.T("Cancel"));cancel.Click+=(s,e)=>dialog.Close();actions.Controls.Add(cancel,1,0);
                 var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.Click+=(s,e)=>{saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");dialog.Close();};actions.Controls.Add(ok,2,0);
                 shell.Controls.Add(actions,0,4);dialog.Controls.Add(shell);dialog.CancelButton=cancel;dialog.AcceptButton=ok;update();
-                dialog.FormClosed+=(s,e)=>pathWindow=null;dialog.Show(this);
+                dialog.FormClosed+=(s,e)=>pathWindow=null;dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
         }
         void UI(Action action){if(closing||IsDisposed||!IsHandleCreated)return;try{BeginInvoke((MethodInvoker)(()=>{if(!closing)action();}));}catch(InvalidOperationException){}}
         void Log(string msg){

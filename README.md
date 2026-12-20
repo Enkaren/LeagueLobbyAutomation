@@ -5,14 +5,13 @@
 
 **LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
 
-[Turkish documentation](README.tr.md)
+**Supported languages:** English (default), [Türkçe](documentation/README.tr.md).
 
 ## Features
 
 - Optional match acceptance, champion selection, lock-in and banning.
 - Three prioritized picks and bans, saved locally.
 - Searchable champion picker with smooth scrolling and background prefetch of Riot Data Dragon portraits (local-client fallback).
-- English (default) and Turkish interface.
 - Native Windows folder picker, connection status and activity log.
 - Optional Windows startup (off by default), close-to-system-tray (on by default), silent tray notification, single-click restore. Use Exit in the tray menu to stop the app.
 
@@ -32,7 +31,7 @@ The app checks for updates on startup and every five minutes, without activating
 
 Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. Portraits are prefetched from Riot's public Data Dragon HTTPS CDN, with the local client as a fallback. Only public version, champion metadata and image requests are sent to the CDN; no LCU credentials or Riot API key are sent. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
 
-Public release is blocked pending [Riot product review](RIOT-REVIEW.md). This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
+Public release is blocked pending [Riot product review](documentation/RIOT-REVIEW.md). This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
 
 ## Riot Games notice
 
@@ -40,4 +39,6 @@ This project is not endorsed by Riot Games and does not reflect the views or opi
 
 ## Development
 
-`Build.bat` compiles the native WinForms app and runs the simulated engine tests; `Start.bat` also launches it. See [changelog](CHANGELOG.md) and [contributing](CONTRIBUTING.md).
+Source code is organized in `src/`, regression tests in `tests/`, build scripts in `scripts/`, and project documentation in `documentation/`. Root batch files remain compatibility entry points for existing developer installations.
+
+`Build.bat` compiles the native WinForms app and runs the simulated engine tests; `Start.bat` also launches it. See [changelog](documentation/CHANGELOG.md) and [contributing](.github/CONTRIBUTING.md).
