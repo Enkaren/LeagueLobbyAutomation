@@ -13,6 +13,10 @@ namespace LoLReady {
         public static string Language {get{return language;}set{language="en";foreach(var item in Languages)if(item.Key==value){language=value;break;}}}
         public static bool Turkish {get{return Language=="tr";}set{Language=value?"tr":"en";}}
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
+            {"Privacy","Gizlilik"},
+            {"Hide Riot ID","Riot ID'yi gizle"},
+            {"Hide your account name on the dashboard","Kontrol panelinde hesap adını gizle"},
+            {"Riot ID hidden","Riot ID gizlendi"},
             {"No account connected","Bağlı hesap yok"},
             {"Account identity unavailable","Hesap bilgisi alınamadı"},
             {"Minimized to tray","Sistem tepsisine alındı"},
@@ -178,6 +182,10 @@ namespace LoLReady {
         static readonly string[] LocaleCodes={"es","pt-BR","ko","vi","pl","zh-CN","de","fr","ja"};
         static readonly Dictionary<string,string[]> Other = new Dictionary<string,string[]> {
             {"No activity yet",new[]{"Sin actividad","Nenhuma atividade","활동 없음","Chưa có hoạt động","Brak aktywności","暂无活动","Noch keine Aktivität","Aucune activité","アクティビティなし"}},
+            {"Privacy",new[]{"Privacidad","Privacidade","개인정보 보호","Quyền riêng tư","Prywatność","隐私","Datenschutz","Confidentialité","プライバシー"}},
+            {"Hide Riot ID",new[]{"Ocultar Riot ID","Ocultar Riot ID","Riot ID 숨기기","Ẩn Riot ID","Ukryj Riot ID","隐藏 Riot ID","Riot-ID ausblenden","Masquer le Riot ID","Riot ID を非表示"}},
+            {"Hide your account name on the dashboard",new[]{"Oculta tu nombre de cuenta en el panel","Oculte o nome da conta no painel","대시보드에서 계정 이름 숨기기","Ẩn tên tài khoản trên bảng điều khiển","Ukryj nazwę konta na pulpicie","在控制面板隐藏账号名称","Kontonamen im Dashboard ausblenden","Masque ton nom de compte dans le tableau de bord","ダッシュボードのアカウント名を非表示"}},
+            {"Riot ID hidden",new[]{"Riot ID oculto","Riot ID oculto","Riot ID 숨김","Đã ẩn Riot ID","Riot ID ukryty","Riot ID 已隐藏","Riot-ID verborgen","Riot ID masqué","Riot ID は非表示"}},
             {"No account connected",new[]{"Sin cuenta conectada","Nenhuma conta conectada","연결된 계정 없음","Chưa kết nối tài khoản","Brak połączonego konta","未连接账号","Kein Konto verbunden","Aucun compte connecté","アカウント未接続"}},
             {"Account identity unavailable",new[]{"Cuenta no disponible","Conta indisponível","계정 정보 없음","Không có thông tin tài khoản","Brak danych konta","账号信息不可用","Kontodaten nicht verfügbar","Identité indisponible","アカウント情報を取得できません"}},
             {"Minimized to tray",new[]{"Minimizado a la bandeja","Minimizado na bandeja","시스템 트레이로 최소화됨","Đã thu nhỏ vào khay","Zminimalizowano do zasobnika","已最小化到托盘","In den Infobereich minimiert","Réduit dans la zone de notification","通知領域に最小化"}},

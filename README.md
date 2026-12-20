@@ -41,7 +41,7 @@ There is no public binary release while Riot review is pending, and the complete
 
 ## Local data and limitations
 
-The dashboard reads the signed-in player's Riot ID from the local client using `GET /lol-summoner/v1/current-summoner`. Only the display name and tagline are retained in memory for the header; they are not saved, logged or transmitted externally. The new read-only endpoint is listed in the [Riot review inventory](documentation/RIOT-REVIEW.md) and must be disclosed in the existing product submission.
+The dashboard reads the signed-in player's Riot ID from the local client using `GET /lol-summoner/v1/current-summoner`. Only the display name and tagline are retained in memory for the header; they are not saved, logged or transmitted externally. Enable **Settings → Privacy → Hide Riot ID** to mask the name immediately and pause local identity polling. The visibility preference is saved locally; the default remains visible. The new read-only endpoint is listed in the [Riot review inventory](documentation/RIOT-REVIEW.md) and must be disclosed in the existing product submission.
 
 Champion preferences target the standard roster. League Classic variants with duplicate names are excluded from the standard list; legacy cached IDs are repaired when loading. Classic-specific automation is not supported.
 

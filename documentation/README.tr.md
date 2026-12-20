@@ -22,7 +22,7 @@ Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu 
 
 Şampiyon tercihleri standart kadroya yöneliktir. Aynı adlı League Classic varyantları standart listeye alınmaz ve eski önbellek kimlikleri düzeltilir. Classic moduna özel otomasyon desteklenmez.
 
-Kontrol paneli, bağlı hesabın Riot ID bilgisini yalnızca yerel istemciden okur ve başlıkta gösterir. İsim ve etiket kaydedilmez, işlem geçmişine yazılmaz veya dışarı gönderilmez.
+Kontrol paneli, bağlı hesabın Riot ID bilgisini yalnızca yerel istemciden okur ve başlıkta gösterir. İsim ve etiket kaydedilmez, işlem geçmişine yazılmaz veya dışarı gönderilmez. **Ayarlar → Gizlilik → Riot ID'yi gizle** ile hesap adını anında gizleyebilir ve yerel kimlik sorgularını durdurabilirsin. Tercih yerel olarak kaydedilir.
 
 Windows ve .NET Framework 4.8 gereklidir. Uygulamayı kapatıp `Start.bat` ile derle ve başlat. Açılışta ve beş dakikada bir odak değiştirmeden kontrol yapılır. Sağ üstteki yenileme simgesi ile elle denetleyebilir veya yeni sürümü onaylayabilirsin. Git kaynak klasöründe GitHub girişi yapılmış, değişiklik içermeyen main dalı gerekir. Güncelleme onayı doğrudan ana panelde gösterilir. Kaynak kod güncel ama EXE eskiyse onarım önerilir. Start.bat veya Update.bat çalıştırmadan önce sistem tepsisinden tamamen çık. Derleme, test ve EXE değiştirme hataları ayrı bildirilir; eski EXE korunur. Onay verirsen uygulama kapanır, güncellenir, derlenir ve yeniden açılır. `Update.bat` elle güncelleme için yedektir. Portreler için gerekirse Riot Data Dragon servisine yalnızca herkese açık veri ve görsel istekleri gönderilir; LCU kimlik bilgileri gönderilmez. Ayarlar `%LOCALAPPDATA%\LoLReady` klasöründedir.
 

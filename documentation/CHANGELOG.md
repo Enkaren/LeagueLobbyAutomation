@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.13 — Riot ID privacy setting (Preview)
+
+- Add a localized Privacy section with an instant, persistent Hide Riot ID switch. Hide the dashboard account name and stop local identity polling while enabled; discard stale identity responses after a visibility change.
+- Keep the previous visible-by-default behavior and add privacy preference and label regression checks. No new LCU endpoints or public release.
+
 ## 0.4.12 — Warning layout and primary-monitor startup (Preview)
 
 - Paint the risk notice icon, heading and body directly into one card with explicit, non-overlapping bounds. A corrected notice is shown once to users who acknowledged the visually clipped v0.4.11 notice.

@@ -124,6 +124,10 @@ namespace LoLReady {
                 if(Kind=="accept"){e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix-1,iy+4),new Point(ix+5,iy-4)});}
                 else if(Kind=="pick"){e.Graphics.DrawEllipse(pen,ix-7,iy-7,14,14);e.Graphics.DrawLine(pen,ix-10,iy,ix+10,iy);e.Graphics.DrawLine(pen,ix,iy-10,ix,iy+10);}
                 else if(Kind=="lock"){e.Graphics.DrawArc(pen,ix-5,iy-9,10,12,180,180);e.Graphics.DrawRectangle(pen,ix-7,iy-2,14,10);}
+                else if(Kind=="privacy"){
+                    e.Graphics.DrawArc(pen,ix-9,iy-8,18,16,205,130);e.Graphics.DrawArc(pen,ix-9,iy-8,18,16,25,130);
+                    e.Graphics.DrawEllipse(pen,ix-3,iy-3,6,6);e.Graphics.DrawLine(pen,ix-9,iy+9,ix+9,iy-9);
+                }
                 else if(Kind=="startup"){e.Graphics.DrawArc(pen,ix-8,iy-8,16,16,-55,290);e.Graphics.DrawLine(pen,ix,iy-10,ix,iy-1);}
                 else if(Kind=="tray"){e.Graphics.DrawRectangle(pen,ix-9,iy-7,18,14);e.Graphics.DrawLine(pen,ix,iy-4,ix,iy+3);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix,iy+4),new Point(ix+4,iy)});}
                 else{e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLine(pen,ix-6,iy+6,ix+6,iy-6);}
