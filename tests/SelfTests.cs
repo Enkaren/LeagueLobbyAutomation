@@ -193,9 +193,11 @@ namespace LoLReady {
             Check(DesktopIntegration.StartupBounds(new System.Drawing.Rectangle(42,25,1024,700),new System.Drawing.Size(1140,815))==new System.Drawing.Rectangle(42,25,1024,700),"fit startup within offset primary working area");
             Check(DesktopIntegration.TaskbarWindowStyle(0x10000000)==0x100A0000,"taskbar minimize and system menu preserve borderless style");
             Check(DesktopIntegration.TaskbarWindowStyle(0x100A0000)==0x100A0000,"taskbar style is idempotent");
+            Check(MainForm.SessionTime(TimeSpan.FromSeconds(90061))=="25:01:01","session duration continues after midnight");
             Check(L.Languages.Length==11&&L.Languages.Select(x=>x.Key).Distinct().Count()==11,"eleven distinct language choices");
             foreach(var locale in L.Languages){
                 L.Language=locale.Key;
+                Check(locale.Key=="en"||L.T("Enable champion selection first")!="Enable champion selection first","localized lock requirement "+locale.Key);
                 Check(L.Language==locale.Key,"locale is selectable");
                 if(locale.Key!="en"){
                     Check(L.T("Dashboard")!="Dashboard"&&L.T("Stop all")!="Stop all","translated dashboard and footer");
@@ -234,6 +236,13 @@ namespace LoLReady {
                 var clearIcon=picker.Controls.OfType<PickerIconButton>().Single(b=>b.IsClear);
                 var arrowIcon=picker.Controls.OfType<PickerIconButton>().Single(b=>!b.IsClear);
                 Check(clearIcon.Size==arrowIcon.Size&&clearIcon.Right<arrowIcon.Left&&arrowIcon.Right<picker.Width,"aligned integrated picker icons");
+                var displayLabel=picker.Controls.OfType<System.Windows.Forms.Label>().Single();
+                foreach(int width in new[]{222,310,460}){
+                    picker.Size=new System.Drawing.Size(width,width<275?46:64);
+                    Check(displayLabel.Width>=85&&displayLabel.Right<clearIcon.Left&&clearIcon.Right<arrowIcon.Left,"compact and wide picker spacing");
+                    using(var bitmap=new System.Drawing.Bitmap(width,picker.Height))
+                        picker.DrawToBitmap(bitmap,picker.ClientRectangle);
+                }
                 Check(!arrowIcon.Expanded,"closed chevron state");
                 Check(!picker.IsSearching&&!search.Visible,"selected champion is not editable");
                 picker.BeginSearch();Check(arrowIcon.Expanded,"open chevron state");search.Text="unknown";

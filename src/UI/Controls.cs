@@ -7,9 +7,9 @@ using System.Windows.Forms;
 
 namespace LoLReady {
     internal static class Palette {
-        public static readonly Color Bg=Color.FromArgb(10,15,24), Card=Color.FromArgb(19,27,40),
-            Input=Color.FromArgb(13,20,32), Line=Color.FromArgb(43,58,76), Text=Color.FromArgb(233,238,246),
-            Muted=Color.FromArgb(151,166,187), Gold=Color.FromArgb(234,196,126), Green=Color.FromArgb(81,210,174), Rose=Color.FromArgb(238,141,151);
+        public static readonly Color Bg=Color.FromArgb(8,13,22), Card=Color.FromArgb(17,26,40),
+            Input=Color.FromArgb(13,20,32), Line=Color.FromArgb(43,58,76), Text=Color.FromArgb(237,242,250),
+            Muted=Color.FromArgb(150,167,191), Gold=Color.FromArgb(234,196,126), Green=Color.FromArgb(69,224,189), Rose=Color.FromArgb(240,128,145);
         public static Color Blend(Color a,Color b,float t){t=Math.Max(0,Math.Min(1,t));return Color.FromArgb((int)(a.R+(b.R-a.R)*t),(int)(a.G+(b.G-a.G)*t),(int)(a.B+(b.B-a.B)*t));}
         public static void Portrait(Graphics g,Rectangle rect,Image image,Color accent){
             if(rect.Width<2||rect.Height<2)return;
@@ -39,6 +39,11 @@ namespace LoLReady {
                 else if(kind=="pick"){g.DrawEllipse(p,4,4,12,12);g.DrawLine(p,10,1,10,19);g.DrawLine(p,1,10,19,10);}
                 else if(kind=="lock"){g.DrawArc(p,6,2,8,10,180,180);g.DrawRectangle(p,3,8,14,10);}
                 else if(kind=="ban"){g.DrawEllipse(p,2,2,16,16);g.DrawLine(p,4,16,16,4);}
+                else if(kind=="history"){
+                    g.DrawArc(p,2,2,16,16,208,304);
+                    g.DrawLines(p,new[]{new Point(2,2),new Point(2,7),new Point(7,7)});
+                    g.DrawLines(p,new[]{new Point(10,6),new Point(10,10),new Point(13,12)});
+                }
                 else if(kind=="stop"){g.DrawRectangle(p,5,5,10,10);}
                 else if(kind=="copy"){g.DrawRectangle(p,6,5,11,13);g.DrawLines(p,new[]{new Point(13,2),new Point(2,2),new Point(2,15)});}
                 else if(kind=="clear"){g.DrawLine(p,3,5,17,5);g.DrawLines(p,new[]{new Point(5,5),new Point(6,18),new Point(14,18),new Point(15,5)});g.DrawLine(p,8,2,12,2);g.DrawLine(p,9,8,9,15);g.DrawLine(p,12,8,12,15);}
@@ -113,14 +118,16 @@ namespace LoLReady {
         protected override void OnPaint(PaintEventArgs e){
             e.Graphics.Clear(Palette.Card);
             if(Enabled&&(hover||progress>0)){
-                Color tint=Palette.Blend(Palette.Card,Palette.Green,progress*.075f+(hover ? .045f : 0f));
+                Color tint=Palette.Blend(Palette.Card,Palette.Green,progress*.09f+(hover ? .05f : 0f));
                 Palette.Rounded(e.Graphics,new Rectangle(1,1,Width-3,Height-3),8,tint,Color.Transparent);
             }
+            if(Enabled&&progress>0)
+                Palette.Rounded(e.Graphics,new Rectangle(1,Height/2-11,3,22),2,Color.FromArgb((int)(215*progress),Palette.Green),Color.Transparent);
             int right=Width-62;int top=Math.Max(1,(Height-39)/2);
             int iconY=Math.Max(1,(Height-30)/2);Color accent=Kind=="ban"?Palette.Rose:Kind=="lock"?Palette.Gold:Palette.Green;
-            Palette.Rounded(e.Graphics,new Rectangle(4,iconY,30,30),8,Palette.Blend(Color.FromArgb(27,42,56),accent,Enabled?progress*.14f:0f),Color.Transparent);
+            Palette.Rounded(e.Graphics,new Rectangle(7,iconY,30,30),8,Palette.Blend(Color.FromArgb(27,42,56),accent,Enabled?progress*.14f:0f),Color.Transparent);
             using(var pen=new Pen(Enabled?accent:Palette.Muted,1.5F)){
-                int ix=19,iy=iconY+15;
+                int ix=22,iy=iconY+15;
                 if(Kind=="accept"){e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix-1,iy+4),new Point(ix+5,iy-4)});}
                 else if(Kind=="pick"){e.Graphics.DrawEllipse(pen,ix-7,iy-7,14,14);e.Graphics.DrawLine(pen,ix-10,iy,ix+10,iy);e.Graphics.DrawLine(pen,ix,iy-10,ix,iy+10);}
                 else if(Kind=="lock"){e.Graphics.DrawArc(pen,ix-5,iy-9,10,12,180,180);e.Graphics.DrawRectangle(pen,ix-7,iy-2,14,10);}
@@ -412,12 +419,13 @@ namespace LoLReady {
             if(editing)ShowMatches();
         }
         void OnInvalid(){var handler=InvalidChoice;if(handler!=null)handler(this,EventArgs.Empty);}
+        int PortraitSize { get { return Math.Max(24,Math.Min(Width<275?38:50,Height-12)); } }
         void Place(){
             if(input==null||arrow==null||summary==null||clear==null)return;
             int actionSize=Math.Min(32,Math.Max(26,Height-12)),top=(Height-actionSize)/2;
             int arrowX=Math.Max(1,Width-actionSize-7),clearX=Math.Max(1,arrowX-actionSize-4);
             bool hasClear=!editing&&committed.Length>0;
-            int right=hasClear?clearX:arrowX,left=Math.Min(59,Math.Max(40,Width/3));
+            int right=hasClear?clearX:arrowX,left=PortraitSize+15;
             input.SetBounds(left,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(1,arrowX-left-7),input.PreferredHeight);
             summary.SetBounds(left,3,Math.Max(1,right-left-5),Math.Max(1,Height-6));
             arrow.SetBounds(arrowX,top,actionSize,actionSize);
@@ -426,9 +434,27 @@ namespace LoLReady {
         }
         protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left&&!editing)BeginSearch();}
         protected override void OnPaint(PaintEventArgs e){
-            e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,editing?Accent:committed.Length>0?Palette.Blend(Palette.Line,Accent,.35f):Palette.Line);
-            int size=Math.Max(24,Math.Min(44,Height-10));Image image=committed.Length>0&&PortraitProvider!=null?PortraitProvider(committed):null;
-            Palette.Portrait(e.Graphics,new Rectangle(7,(Height-size)/2,size,size),image,Accent);
+            var g=e.Graphics;
+            g.Clear(Palette.Card);
+            if(Width<3||Height<3)return;
+            var bounds=new Rectangle(1,1,Width-2,Height-2);
+            bool chosen=committed.Length>0;
+            Color border=editing?Accent:Palette.Blend(Palette.Line,Accent,chosen ? .21f:0f);
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var path=Palette.Round(bounds,11))
+            using(var wash=new LinearGradientBrush(new Rectangle(0,0,PortraitSize+14,Height),
+                Palette.Blend(Palette.Input,Accent,chosen ? .19f:.06f),Palette.Input,0f))
+            using(var pen=new Pen(border,editing?1.8f:1f)){
+                using(var fill=new SolidBrush(Palette.Input))g.FillPath(fill,path);
+                var state=g.Save();
+                g.SetClip(path,CombineMode.Intersect);
+                g.FillRectangle(wash,0,0,PortraitSize+14,Height);
+                g.Restore(state);
+                g.DrawPath(pen,path);
+            }
+            int size=PortraitSize;
+            Image image=chosen&&PortraitProvider!=null?PortraitProvider(committed):null;
+            Palette.Portrait(g,new Rectangle(7,(Height-size)/2,size,size),image,Accent);
             if(!editing&&committed.Length>0&&clear!=null&&arrow!=null&&arrow.Left>clear.Right){
                 int x=(clear.Right+arrow.Left)/2,y=Height/2;
                 using(var line=new Pen(Palette.Blend(Palette.Input,Palette.Line,.8f)))e.Graphics.DrawLine(line,x,y-9,x,y+9);
