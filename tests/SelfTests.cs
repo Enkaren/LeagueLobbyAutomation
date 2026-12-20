@@ -164,6 +164,9 @@ namespace LoLReady {
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.WindowsShutDown,true,false),"Windows shutdown bypasses tray");
             Check(new Saved().CloseToTray,"tray enabled by default");
             WarningPaintTest();
+            Check(!new Saved().HideRiotId,"Riot ID shown by default");
+            Check(MainForm.AccountHeaderText(true,true,"Example#TR1")==L.T("Riot ID hidden")&&MainForm.AccountHeaderText(false,true,"Example#TR1")=="Example#TR1","privacy masks account identity");
+            Check(MainForm.AccountHeaderText(true,false,"Example#TR1")==L.T("Riot ID hidden"),"privacy masks stale disconnected identity");
             Check(Storage.RequiresRiskWarning(new Saved()),"first launch requires risk acknowledgement");
             Check(Storage.RequiresRiskWarning(new Saved{RiskWarningAcknowledged=true}),"clipped legacy warning shown once more");
             var warningSize=new System.Drawing.Size(544,238);
@@ -196,6 +199,7 @@ namespace LoLReady {
                 Check(L.Language==locale.Key,"locale is selectable");
                 if(locale.Key!="en"){
                     Check(L.T("Dashboard")!="Dashboard"&&L.T("Stop all")!="Stop all","translated dashboard and footer");
+                    Check(L.T("Hide Riot ID")!="Hide Riot ID"&&L.T("Riot ID hidden")!="Riot ID hidden","translated privacy setting");
                     Check(L.T("Warning")!="Warning"&&L.T("I understand")!="I understand"&&L.T("This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.")!="This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.","translated startup warning");
                     Check(L.Log("Status: In lobby")!="Status: In lobby","translated phase log");
                     Check(L.Log("Champion locked: Yasuo").EndsWith("Yasuo")&&L.Log("Champion locked: Yasuo")!="Champion locked: Yasuo","champion identity preserved in log");
@@ -276,6 +280,7 @@ namespace LoLReady {
                 Check(Storage.AcknowledgeRisk(file,s)&&!Storage.RequiresRiskWarning(Storage.Load(file))&&Storage.Load(file).Picks[0]=="Ahri","risk acknowledgement persists without losing preferences");
                 string legacy=Path.Combine(dir,"legacy.json");File.WriteAllText(legacy,"{}");
                 Check(!Storage.Load(legacy).RiskWarningAcknowledged,"existing users see warning once");
+                Check(!Storage.Load(legacy).HideRiotId,"legacy privacy default");s.HideRiotId=true;Storage.Save(file,s);Check(Storage.Load(file).HideRiotId,"privacy preference saved");
                 var unacknowledged=new Saved();
                 Check(!Storage.AcknowledgeRisk(Path.Combine(file,"invalid.json"),unacknowledged)&&Storage.RequiresRiskWarning(unacknowledged),"failed write does not mark risk acknowledged");
             }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}

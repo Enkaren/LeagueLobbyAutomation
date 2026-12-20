@@ -18,6 +18,7 @@ namespace LoLReady {
         public string Path {get;set;}
         public string Language {get;set;}
         public bool CloseToTray {get;set;}
+        public bool HideRiotId {get;set;}
         public bool TrayPreferenceInitialized {get;set;}
         public bool RiskWarningAcknowledged {get;set;}
         public int RiskWarningRevision {get;set;}
@@ -74,6 +75,8 @@ namespace LoLReady {
         ActionButton haltButton,settingsButton,pathButton;
         volatile Lcu identityClient;
         string riotId="";
+        volatile bool hideRiotId;
+        volatile int identityVisibilityGeneration;
         PortraitCache portraits;
         Label portraitStatus;
         Button retryPortraits;
@@ -132,7 +135,7 @@ namespace LoLReady {
             Bounds=DesktopIntegration.StartupBounds(work,new Size(1140,815));
             Load+=(sender,args)=>{var primary=Screen.PrimaryScreen.WorkingArea;MinimumSize=DesktopIntegration.FitToWorkArea(new Size(920,620),primary.Size);Bounds=DesktopIntegration.StartupBounds(primary,new Size(1140,815));};
             ShowIcon=true;ShowInTaskbar=true;try{Icon=DesktopIntegration.LoadBrandIcon(32);}catch{}
-            saved=Storage.Load(Storage.FileName);L.Language=saved.Language;requestedLanguage=L.Language;
+            saved=Storage.Load(Storage.FileName);hideRiotId=saved.HideRiotId;L.Language=saved.Language;requestedLanguage=L.Language;
             var outer=new TableLayoutPanel {Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(24,9,24,15),ColumnCount=1,RowCount=3};
             outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             outer.RowStyles.Add(new RowStyle(SizeType.Absolute,76));
@@ -147,7 +150,7 @@ namespace LoLReady {
             header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));
             var identityHeader=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
             identityHeader.RowStyles.Add(new RowStyle(SizeType.Absolute,24));identityHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            accountLabel=LabelOf(L.T("No account connected"),Muted,10,true);accountLabel.AutoEllipsis=true;
+            accountLabel=LabelOf(AccountHeaderText(hideRiotId,false,""),Muted,10,true);accountLabel.AutoEllipsis=true;
             var brand=LocalLabel("Dashboard",TextColor,23,true);brand.TextAlign=ContentAlignment.MiddleLeft;
             identityHeader.Controls.Add(accountLabel,0,0);identityHeader.Controls.Add(brand,0,1);
             connection=LabelOf(L.T("●  Looking for client"),Muted,10,true);connection.Dock=DockStyle.Fill;connection.TextAlign=ContentAlignment.MiddleCenter;
@@ -415,12 +418,21 @@ namespace LoLReady {
         ActionButton LocalButton(string key){var button=MakeButton(L.T(key));localized[button]=key;return button;}
         void SetUpdate(string key){updateKey=key;updateButton.HasUpdate=key=="Update available";updateButton.AccessibleName=L.T(key);updateTip.SetToolTip(updateButton,L.T(key));updateButton.Invalidate();}
         void SetSave(string key){saveKey=key;saveLabel.Text=L.T(key);}
+        internal static string AccountHeaderText(bool hidden,bool connected,string identity){
+            if(hidden)return L.T("Riot ID hidden");
+            return connected&&!String.IsNullOrEmpty(identity)?identity:L.T(connected?"Account identity unavailable":"No account connected");
+        }
+        void SetHideRiotId(bool hidden){
+            if(hideRiotId==hidden)return;
+            hideRiotId=hidden;saved.HideRiotId=hidden;identityVisibilityGeneration++;
+            riotId="";RefreshStatus();Persist();
+        }
         void RefreshStatus(){
             connection.Text="●  "+L.T(statusKey);connection.ForeColor=connectedNow?Green:Muted;connectionChip.Accent=connectedNow?Green:Color.Empty;
             phase.Text=L.T(phaseKey);
-            string account=connectedNow&&riotId.Length>0?riotId:L.T(connectedNow?"Account identity unavailable":"No account connected");
+            string account=AccountHeaderText(hideRiotId,connectedNow,riotId);
             if(accountLabel.Text!=account)accountLabel.Text=account;
-            accountLabel.ForeColor=connectedNow&&riotId.Length>0?Green:Muted;
+            accountLabel.ForeColor=!hideRiotId&&connectedNow&&riotId.Length>0?Green:Muted;
         }
         void ApplyLanguage(string language){
             CloseUpdatePanel();L.Language=language;saved.Language=L.Language;requestedLanguage=L.Language;localizedNames=new Dictionary<int,string>();nameWake.Set();
@@ -497,9 +509,9 @@ namespace LoLReady {
         void ChooseSettings(){
             if(settingsWindow!=null&&!settingsWindow.IsDisposed){settingsWindow.Close();return;}
             CloseSettingsPanels();CloseUpdatePanel();settingsButton.Emphasized=true;
-            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(570,486),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
-                var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(22,14,22,14)};
-                foreach(int height in new[]{44,202,32,58,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(570,576),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
+                var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=8,Padding=new Padding(22,14,22,14)};
+                foreach(int height in new[]{44,202,32,58,58,32,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
                 var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
                 header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,38));
                 var heading=LabelOf(L.T("Settings"),TextColor,16,true);header.Controls.Add(heading,0,0);
@@ -523,12 +535,16 @@ namespace LoLReady {
                 var tray=new SwitchRow{Kind="tray",Active=saved.CloseToTray,Dock=DockStyle.Fill};
                 start.Click+=(s,e)=>{if(start.Enabled)start.Active=!start.Active;};tray.Click+=(s,e)=>tray.Active=!tray.Active;
                 shell.Controls.Add(start,0,3);shell.Controls.Add(tray,0,4);
+                var privacyTitle=LabelOf(L.T("Privacy"),Gold,11,true);shell.Controls.Add(privacyTitle,0,5);
+                var privacy=new SwitchRow{Kind="privacy",Active=hideRiotId,Dock=DockStyle.Fill};
+                privacy.Click+=(s,e)=>{privacy.Active=!privacy.Active;SetHideRiotId(privacy.Active);};
+                shell.Controls.Add(privacy,0,6);
                 var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
                 var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.Size=new Size(112,36);ok.ForeColor=Green;ok.Emphasized=true;
                 var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.Size=new Size(112,36);cancel.Click+=(s,e)=>dialog.Close();
-                actions.Controls.Add(ok);actions.Controls.Add(cancel);shell.Controls.Add(actions,0,5);
-                Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");foreach(var item in languageButtons){bool active=item.Key==L.Language;item.Value.ForeColor=active?Green:TextColor;item.Value.Emphasized=active;item.Value.Invalidate();}dismiss.AccessibleName=L.T("Close");
-                    start.Text=L.T("Start with Windows");start.Subtitle=L.T("Launch at sign-in");tray.Text=L.T("Close to system tray");tray.Subtitle=L.T("Keep running when the window closes");start.AccessibleName=start.Text;tray.AccessibleName=tray.Text;start.Invalidate();tray.Invalidate();ok.Text=L.T("Save");cancel.Text=L.T("Cancel");};
+                actions.Controls.Add(ok);actions.Controls.Add(cancel);shell.Controls.Add(actions,0,7);
+                Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");privacyTitle.Text=L.T("Privacy");foreach(var item in languageButtons){bool active=item.Key==L.Language;item.Value.ForeColor=active?Green:TextColor;item.Value.Emphasized=active;item.Value.Invalidate();}dismiss.AccessibleName=L.T("Close");
+                    start.Text=L.T("Start with Windows");start.Subtitle=L.T("Launch at sign-in");tray.Text=L.T("Close to system tray");tray.Subtitle=L.T("Keep running when the window closes");start.AccessibleName=start.Text;tray.AccessibleName=tray.Text;privacy.Text=L.T("Hide Riot ID");privacy.Subtitle=L.T("Hide your account name on the dashboard");privacy.AccessibleName=privacy.Text;start.Invalidate();tray.Invalidate();privacy.Invalidate();ok.Text=L.T("Save");cancel.Text=L.T("Cancel");};
                 foreach(var item in languageButtons){string code=item.Key;item.Value.Click+=(s,e)=>{if(L.Language!=code)ApplyLanguage(code);refresh();};}refresh();
                 ok.Click+=(s,e)=>{
                     try{if(startupReadable&&start.Active!=starts)DesktopIntegration.SetStartup(start.Active);}
@@ -672,18 +688,19 @@ namespace LoLReady {
             UI(()=>{if(!Object.ReferenceEquals(identityClient,value))return;riotId="";RefreshStatus();});
         }
         void IdentityWork(){
-            Lcu last=null;DateTime next=DateTime.MinValue;
+            Lcu last=null;DateTime next=DateTime.MinValue;int lastVisibility=-1;
             while(!stop.WaitOne(0)){
                 var current=identityClient;
-                if(!Object.ReferenceEquals(last,current)){last=current;next=DateTime.MinValue;}
-                if(current!=null&&DateTime.UtcNow>=next){
+                int visibility=identityVisibilityGeneration;
+                if(!Object.ReferenceEquals(last,current)||lastVisibility!=visibility){last=current;lastVisibility=visibility;next=DateTime.MinValue;}
+                if(!hideRiotId&&current!=null&&DateTime.UtcNow>=next){
                     string identity="";
                     try{identity=ClientIdentity.Read(current);}
                     catch(WebException e){if(e.Response!=null)e.Response.Close();}
                     catch(Exception){}
                     next=DateTime.UtcNow.AddSeconds(identity.Length>0?5:4);
                     string display=identity;
-                    UI(()=>{if(Object.ReferenceEquals(identityClient,current)){riotId=display;RefreshStatus();}});
+                    UI(()=>{if(!hideRiotId&&identityVisibilityGeneration==visibility&&Object.ReferenceEquals(identityClient,current)){riotId=display;RefreshStatus();}});
                 }
                 stop.WaitOne(500);
             }
