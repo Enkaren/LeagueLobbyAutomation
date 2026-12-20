@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3 — Preview
+
+- Fix roster identity collisions between standard champions and same-name League Classic variants; the standard roster now retains base IDs, and legacy cached Classic IDs are repaired automatically.
+- Add regression tests using the reported Malzahar (60090/90) and Aatrox (60266/266) IDs, both row orders and stale cached data.
+- Redesign silent tray notifications with branded layout, a real rounded window, a progress line, a dismiss control, a clickable restore action, and short slide/fade transitions.
+
 ## 0.4.2 — Preview
 
 - Use one embedded brand icon for the title bar, taskbar and tray, and notify Explorer after startup to refresh executable icons.

@@ -210,7 +210,7 @@ namespace LoLReady {
                     e.Cancel=true;saveTimer.Stop();Persist();
                     if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();CloseUpdatePanel();
                     var area=Screen.FromControl(this).WorkingArea;Hide();ShowInTaskbar=false;
-                    ShowToast(L.T("Still running"),L.T("LoL Ready is still running in the system tray. Click its icon to reopen."),area);
+                    ShowToast(L.T("Minimized to tray"),L.T("Your enabled automation keeps running."),area,RestoreWindow);
                     return;
                 }
                 closing=true;stop.Set();restoreTimer.Stop();restoreTimer.Dispose();updateTimer.Stop();updateTimer.Dispose();updateTip.Dispose();if(toast!=null)toast.Close();portraitRetry.Stop();portraitRetry.Dispose();saveTimer.Stop();Persist();
@@ -218,9 +218,9 @@ namespace LoLReady {
                 if(portraits!=null)portraits.Dispose();
             };
         }
-        void ShowToast(string title,string message,Rectangle area){
+        void ShowToast(string title,string message,Rectangle area,Action open=null){
             if(toast!=null&&!toast.IsDisposed)toast.Close();
-            toast=new TrayToast(title,message,area);toast.Show();
+            toast=new TrayToast(title,message,area,open);toast.Show();
         }
         void CheckUpdates(bool manual){
             if(closing)return;
@@ -482,7 +482,7 @@ namespace LoLReady {
             retryPortraits.Visible=total>0&&count<total;
         }
         void ApplyRoster(Dictionary<string,int> roster){
-            loading=true;champIds.Clear();foreach(var kv in roster)if(kv.Value>0&&kv.Value<100000&&!String.IsNullOrWhiteSpace(kv.Key))champIds[kv.Key]=kv.Value;
+            loading=true;champIds.Clear();foreach(var kv in roster)if(ChampionRoster.IsStandard(kv.Value)&&!String.IsNullOrWhiteSpace(kv.Key))champIds[kv.Key]=kv.Value;
             lock(gate){champNames.Clear();foreach(var kv in champIds)champNames[kv.Value]=kv.Key;}
             var names=champIds.Keys.OrderBy(x=>x,StringComparer.CurrentCultureIgnoreCase).ToArray();
             foreach(var box in picks.Concat(bans))box.SetChoices(names);
@@ -490,12 +490,11 @@ namespace LoLReady {
         }
         void LoadCachedRoster(){
             try{string file=System.IO.Path.Combine(Storage.Folder,"champions.json");
-                if(File.Exists(file)&&new FileInfo(file).Length<131072){var roster=new JavaScriptSerializer().Deserialize<Dictionary<string,int>>(File.ReadAllText(file));if(roster!=null&&roster.Count>0)ApplyRoster(roster);}
+                if(File.Exists(file)&&new FileInfo(file).Length<131072){var roster=new JavaScriptSerializer().Deserialize<Dictionary<string,int>>(File.ReadAllText(file));var repaired=ChampionRoster.RepairCached(roster);if(repaired.Count>0)ApplyRoster(repaired);}
             }catch{}
         }
         void LoadChampions(object rows){
-            var roster=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
-            foreach(var r in Json.Arr(rows)){string name=Json.Str(Json.Get(r,"name"));int id=Json.Int(Json.Get(r,"id"));if(id>0&&id<100000&&!String.IsNullOrWhiteSpace(name))roster[name]=id;}
+            var roster=ChampionRoster.FromClient(rows);
             if(roster.Count==0)return;
             try{Directory.CreateDirectory(Storage.Folder);File.WriteAllText(System.IO.Path.Combine(Storage.Folder,"champions.json"),new JavaScriptSerializer().Serialize(roster));}catch{}
             UI(()=>{ApplyRoster(roster);saveTimer.Stop();saveTimer.Start();});

@@ -30,6 +30,14 @@ namespace LoLReady {
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            var rosterJson=new System.Web.Script.Serialization.JavaScriptSerializer();
+            var mixed=rosterJson.DeserializeObject("[{\"id\":90,\"name\":\"Malzahar\"},{\"id\":60090,\"name\":\"Malzahar\"},{\"id\":60266,\"name\":\"Aatrox\"},{\"id\":266,\"name\":\"Aatrox\"},{\"id\":60020,\"name\":\"Classic only\"},{\"id\":157,\"name\":\"Yasuo\"}]");
+            var standard=ChampionRoster.FromClient(mixed);
+            Check(standard.Count==3&&standard["Malzahar"]==90&&standard["Aatrox"]==266&&standard["Yasuo"]==157,"standard roster ignores Classic duplicates in either order");
+            var repaired=ChampionRoster.RepairCached(new Dictionary<string,int>{{"Malzahar",60090},{"Aatrox",60266},{"Yasuo",157},{"Unknown mode",75000}});
+            Check(repaired.Count==3&&repaired["Malzahar"]==90&&repaired["Aatrox"]==266&&repaired["Yasuo"]==157,"legacy roster repairs Classic IDs without changing saved names");
+            var duplicates=ChampionRoster.RepairCached(new Dictionary<string,int>{{"malzahar",60090},{"Malzahar",90}});
+            Check(duplicates.Count==1&&duplicates["Malzahar"]==90,"canonical cached name wins");
             var owner=new System.Drawing.Rectangle(-1600,100,1000,700);
             var work=new System.Drawing.Rectangle(-1920,0,1920,1040);
             Check(DesktopIntegration.CenterWithin(owner,new System.Drawing.Size(500,300),work)==new System.Drawing.Point(-1350,300),"center on negative monitor");
