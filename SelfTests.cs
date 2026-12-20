@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace LoLReady {
+    public static class SelfTests {
+        sealed class Fake : IClient {
+            public string Phase="ChampSelect";
+            public Dictionary<string,object> Action = new Dictionary<string,object>{{"id",5},{"actorCellId",2},{"type","pick"},{"championId",0},{"completed",false},{"isInProgress",true}};
+            public List<object> Other=new List<object>();
+            public List<object> Team=new List<object>();
+            public List<string> Writes=new List<string>();
+            public bool Confirm=true;
+            public object Request(string method,string path,object body=null){
+                if(method=="GET"){
+                    if(path==Engine.PhaseApi)return Phase;
+                    if(path==Engine.ReadyApi)return new Dictionary<string,object>{{"state","InProgress"},{"playerResponse","None"},{"timer",1}};
+                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()}};
+                    if(path==Engine.Pickable||path==Engine.Bannable||path==Engine.AltBase+"/bannable-champion-ids")return new object[]{99,103,157};
+                    throw new Exception("Unexpected endpoint");
+                }
+                if(path==Engine.ReadyApi+"/accept"){Writes.Add("accept");return null;}
+                int id=Json.Int(Json.Get(body,"championId"));bool complete=Json.True(Json.Get(body,"completed"))||path.EndsWith("/complete");
+                Writes.Add(method+":"+id+":"+complete);
+                Action["championId"]=id;
+                if(complete&&Confirm){Action["completed"]=true;Action["isInProgress"]=false;}
+                return null;
+            }
+        }
+        static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
+        public static void Run() {
+            string[] names={"Yasuo","Yone","Malzahar","LeBlanc","Lissandra"};
+            Check(ChampionSearch.Find(names,"ya",false).SequenceEqual(new[]{"Yasuo"}),"search partial");
+            Check(ChampionSearch.Find(names,"LI",false).SequenceEqual(new[]{"Lissandra"}),"search case insensitive");
+            Check(ChampionSearch.Find(names,"zz",false).Length==0,"search no match");
+            Check(ChampionSearch.Canonical(names,"yas")==null&&ChampionSearch.Canonical(names,"yasuo")=="Yasuo","strict champion validation");
+            double time=0;var logs=new List<string>();
+            var f=new Fake();var cfg=new Options{Accept=true,Pick=true,Lock=true,Ban=true,Picks=new[]{1,99,103},Bans=new[]{157}};
+            var e=new Engine(logs.Add,id=>id.ToString(),()=>time);
+            Action tick=()=>{e.Tick(f,cfg,key=>true);time+=2;};
+            tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:99:False"}),"pick priority");
+            tick();Check(!logs.Contains("Şampiyon kilitlendi: 99"),"premature lock success");
+            tick();Check(logs.Contains("Şampiyon kilitlendi: 99"),"verified lock");
+            Check(f.Writes.Count==2,"duplicate lock");
+            f=new Fake{Phase="ReadyCheck"};e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"accept"}),"one acceptance");
+            f=new Fake();f.Action["type"]="ban";e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"}),"ban request");Check(logs.Contains("Şampiyon banlandı: 157"),"verified ban");
+            f=new Fake();f.Action["type"]="ban";cfg.Bans=new[]{157,103,99};cfg.Picks=new[]{99};
+            f.Team.Add(new Dictionary<string,object>{{"cellId",3},{"championPickIntent",157}});
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:103:True"}),"ban protects hover and picks");
+            f=new Fake();f.Action["type"]="ban";f.Confirm=false;cfg.Bans=new[]{157};cfg.Picks=new[]{99};f.Action["championId"]=0;logs.Clear();
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<6;i++)tick();
+            Check(f.Writes.Count==3,"bounded ban attempts");Check(!logs.Any(x=>x.StartsWith("Şampiyon banlandı:"))&&logs.Any(x=>x.Contains("Ban doğrulanamadı")),"unconfirmed ban");
+            f=new Fake();f.Action["type"]="ban";cfg.Ban=false;e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"ban disabled");
+            f=new Fake();f.Action["actorCellId"]=4;e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"other actor untouched");
+            f=new Fake();f.Confirm=false;cfg.Pick=true;cfg.Lock=true;logs.Clear();e=new Engine(logs.Add,id=>id.ToString(),()=>time);
+            for(int i=0;i<7;i++)tick();Check(f.Writes.Count==4,"bounded lock attempts");
+            Check(!logs.Any(s=>s.StartsWith("Şampiyon kilitlendi:"))&&logs.Any(s=>s.Contains("doğrulanamadı")),"unconfirmed lock");
+            f=new Fake();f.Action["championId"]=103;cfg.Picks=new[]{99};e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"manual choice protected");
+            string dir=Path.Combine(Path.GetTempPath(),"LoLReadyTest-"+Guid.NewGuid().ToString("N"));
+            try{string file=Path.Combine(dir,"prefs.json");Storage.Save(file,new Saved{Picks=new[]{"Yasuo","Yone","Vladimir"},Bans=new[]{"Zed","",""},Path="C:\\Riot Games"});
+                var s=Storage.Load(file);Check(s.Picks[1]=="Yone"&&s.Bans[0]=="Zed","preferences persistence");
+                s.Picks[0]="Ahri";Storage.Save(file,s);Check(Storage.Load(file).Picks[0]=="Ahri","preferences replacement");
+            }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
+    }
+}

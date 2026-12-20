@@ -1,0 +1,244 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace LoLReady {
+    internal static class Palette {
+        public static readonly Color Bg=Color.FromArgb(10,15,24), Card=Color.FromArgb(19,27,40),
+            Input=Color.FromArgb(13,20,32), Line=Color.FromArgb(47,65,85), Text=Color.FromArgb(233,238,246),
+            Muted=Color.FromArgb(151,166,187), Gold=Color.FromArgb(234,196,126), Green=Color.FromArgb(81,210,174), Rose=Color.FromArgb(238,141,151);
+        public static Color Blend(Color a,Color b,float t){t=Math.Max(0,Math.Min(1,t));return Color.FromArgb((int)(a.R+(b.R-a.R)*t),(int)(a.G+(b.G-a.G)*t),(int)(a.B+(b.B-a.B)*t));}
+        public static void Portrait(Graphics g,Rectangle rect,Image image,Color accent){
+            if(rect.Width<2||rect.Height<2)return;
+            Rounded(g,rect,8,Color.FromArgb(27,38,52),Color.FromArgb(54,70,89));
+            if(image!=null){var state=g.Save();using(var path=Round(rect,8)){g.SetClip(path);g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(image,rect);}g.Restore(state);
+                using(var path=Round(rect,8))using(var pen=new Pen(accent,1F))g.DrawPath(pen,path);
+            }else{using(var pen=new Pen(Color.FromArgb(91,111,134),1.5F)){int x=rect.X+rect.Width/2,y=rect.Y+rect.Height/2;g.DrawEllipse(pen,x-4,y-8,8,8);g.DrawArc(pen,x-8,y+1,16,12,180,180);}}
+        }
+        public static GraphicsPath Round(Rectangle r,int radius) {
+            int d=Math.Min(radius*2,Math.Min(r.Width,r.Height));var path=new GraphicsPath();
+            if(d<=1){path.AddRectangle(r);return path;}
+            path.AddArc(r.X,r.Y,d,d,180,90);path.AddArc(r.Right-d,r.Y,d,d,270,90);
+            path.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);path.AddArc(r.X,r.Bottom-d,d,d,90,90);path.CloseFigure();return path;
+        }
+        public static void Rounded(Graphics g,Rectangle r,int radius,Color fill,Color border) {
+            if(r.Width<=0||r.Height<=0)return;g.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var path=Round(r,radius))using(var brush=new SolidBrush(fill)){g.FillPath(brush,path);if(border.A>0)using(var pen=new Pen(border))g.DrawPath(pen,path);}
+        }
+    }
+    internal sealed class RoundedCard : TableLayoutPanel {
+        public RoundedCard(){DoubleBuffered=true;BackColor=Palette.Card;SetStyle(ControlStyles.ResizeRedraw,true);}
+        protected override void OnPaintBackground(PaintEventArgs e){
+            e.Graphics.Clear(Parent==null?Palette.Bg:Parent.BackColor);
+            var rect=new Rectangle(0,0,Width-1,Height-1);if(rect.Width<=0||rect.Height<=0)return;
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,Color.FromArgb(24,34,49),Palette.Card,90F)){e.Graphics.FillPath(fill,path);using(var pen=new Pen(Palette.Line))e.Graphics.DrawPath(pen,path);}
+        }
+    }
+    internal sealed class ActionButton : Button {
+        bool hover,down;
+        float hoverAmount; readonly Timer animation=new Timer{Interval=16};
+        public ActionButton(){animation.Tick+=(s,e)=>{float target=hover?1:0;hoverAmount+=Math.Sign(target-hoverAmount)*Math.Min(.26f,Math.Abs(target-hoverAmount));Invalidate();if(Math.Abs(target-hoverAmount)<.001f)animation.Stop();};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;}
+        protected override void OnMouseEnter(EventArgs e){hover=true;animation.Start();base.OnMouseEnter(e);}
+        protected override void OnMouseLeave(EventArgs e){hover=false;down=false;animation.Start();base.OnMouseLeave(e);}
+        protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
+        protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(Parent==null?Palette.Card:Parent.BackColor);
+            Color color=down?Color.FromArgb(47,53,63):Palette.Blend(Color.FromArgb(31,37,46),Color.FromArgb(46,56,71),hoverAmount);
+            Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),7,color,Focused?Palette.Gold:Palette.Line);
+            TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Enabled?ForeColor:Palette.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+        }
+        protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();}base.Dispose(disposing);}
+    }
+    internal sealed class SwitchRow : Control {
+        bool active;float progress;readonly Timer animation=new Timer{Interval=16};
+        public bool Active {get{return active;}set{if(active==value)return;active=value;animation.Start();Invalidate();}}
+        public string Subtitle {get;set;}
+        public string Kind {get;set;}
+        bool hover;
+        readonly Font titleFont=new Font("Segoe UI",10F,FontStyle.Bold), detailFont=new Font("Segoe UI",9F);
+        public SwitchRow(){animation.Tick+=(s,e)=>{float target=active?1:0;progress+=Math.Sign(target-progress)*Math.Min(.28f,Math.Abs(target-progress));Invalidate();if(Math.Abs(target-progress)<.001f)animation.Stop();};SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;Cursor=Cursors.Hand;}
+        protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+        protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+        protected override void OnMouseClick(MouseEventArgs e){if(e.Button==MouseButtons.Left)Focus();base.OnMouseClick(e);}
+        protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter){OnClick(EventArgs.Empty);e.Handled=true;e.SuppressKeyPress=true;}base.OnKeyDown(e);}
+        protected override void OnEnabledChanged(EventArgs e){Invalidate();base.OnEnabledChanged(e);}
+        protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}
+        protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(Palette.Card);
+            if(hover&&Enabled)Palette.Rounded(e.Graphics,new Rectangle(1,1,Width-3,Height-3),7,Color.FromArgb(32,38,47),Color.Transparent);
+            int right=Width-62;int top=Math.Max(1,(Height-39)/2);
+            int iconY=Math.Max(1,(Height-30)/2);Color accent=Kind=="ban"?Palette.Rose:Kind=="lock"?Palette.Gold:Palette.Green;
+            Palette.Rounded(e.Graphics,new Rectangle(4,iconY,30,30),8,Color.FromArgb(27,42,56),Color.Transparent);
+            using(var pen=new Pen(Enabled?accent:Palette.Muted,1.5F)){
+                int ix=19,iy=iconY+15;
+                if(Kind=="accept"){e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLines(pen,new[]{new Point(ix-4,iy),new Point(ix-1,iy+4),new Point(ix+5,iy-4)});}
+                else if(Kind=="pick"){e.Graphics.DrawEllipse(pen,ix-7,iy-7,14,14);e.Graphics.DrawLine(pen,ix-10,iy,ix+10,iy);e.Graphics.DrawLine(pen,ix,iy-10,ix,iy+10);}
+                else if(Kind=="lock"){e.Graphics.DrawArc(pen,ix-5,iy-9,10,12,180,180);e.Graphics.DrawRectangle(pen,ix-7,iy-2,14,10);}
+                else{e.Graphics.DrawEllipse(pen,ix-8,iy-8,16,16);e.Graphics.DrawLine(pen,ix-6,iy+6,ix+6,iy-6);}
+            }
+            var main=new Rectangle(43,top,Math.Max(1,right-43),21);var sub=new Rectangle(43,top+21,Math.Max(1,right-43),17);
+            TextRenderer.DrawText(e.Graphics,Text,titleFont,main,Enabled?Palette.Text:Palette.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics,Subtitle??"",detailFont,sub,Palette.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            int x=Width-53,y=(Height-25)/2;float amount=Enabled?progress:0;Color track=Palette.Blend(Color.FromArgb(53,61,75),Color.FromArgb(30,132,105),amount);
+            Palette.Rounded(e.Graphics,new Rectangle(x,y,44,25),13,track,Focused?Palette.Gold:Color.Transparent);
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Palette.Blend(Color.FromArgb(148,158,176),Color.FromArgb(228,255,246),amount)))e.Graphics.FillEllipse(b,x+4+(int)(19*amount),y+4,17,17);
+        }
+        protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();titleFont.Dispose();detailFont.Dispose();}base.Dispose(disposing);}
+    }
+    internal sealed class BrandMark : Control {
+        readonly Icon mark;
+        public BrandMark(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);try{mark=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(Palette.Bg);if(mark!=null)e.Graphics.DrawIcon(mark,new Rectangle(12,Math.Max(1,(Height-32)/2),32,32));
+        }
+        protected override void Dispose(bool disposing){if(disposing&&mark!=null)mark.Dispose();base.Dispose(disposing);}
+    }
+    internal sealed class ChromeButton : Control {
+        public string Glyph {get;set;}
+        public bool IsClose {get;set;}
+        bool hover;
+        public ChromeButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.Selectable,true);Cursor=Cursors.Hand;TabStop=true;}
+        protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+        protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+        protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space){OnClick(EventArgs.Empty);e.Handled=true;e.SuppressKeyPress=true;}base.OnKeyDown(e);}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(hover?(IsClose?Color.FromArgb(170,52,61):Color.FromArgb(37,44,55)):Palette.Bg);
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            int x=Width/2,y=Height/2;
+            using(var pen=new Pen(Palette.Text,1.4F)){
+                if(Glyph=="close"){e.Graphics.DrawLine(pen,x-5,y-5,x+5,y+5);e.Graphics.DrawLine(pen,x+5,y-5,x-5,y+5);}
+                else if(Glyph=="min")e.Graphics.DrawLine(pen,x-6,y+3,x+6,y+3);
+                else if(Glyph=="restore"){e.Graphics.DrawRectangle(pen,x-3,y-6,9,9);using(var b=new SolidBrush(hover?Color.FromArgb(37,44,55):Palette.Bg))e.Graphics.FillRectangle(b,x-6,y-3,10,10);e.Graphics.DrawRectangle(pen,x-6,y-3,9,9);}
+                else e.Graphics.DrawRectangle(pen,x-5,y-5,10,10);
+            }
+        }
+    }
+    internal static class ChampionSearch {
+        public static string Canonical(string[] choices,string value){return choices.FirstOrDefault(c=>String.Equals(c,value,StringComparison.OrdinalIgnoreCase));}
+        public static string[] Find(string[] choices,string query,bool all){
+            query=(query??"").Trim();
+            return choices.Where(x=>all||x.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0)
+                .OrderBy(x=>!x.StartsWith(query,StringComparison.OrdinalIgnoreCase)).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
+    // Popup is a non-modal overlay in the owning form, not an activating menu.
+    // The editable search query is deliberately separate from the committed choice.
+    internal sealed class ChampionPicker : UserControl, IMessageFilter {
+        readonly TextBox input;
+        readonly Label cue;
+        readonly ActionButton arrow;
+        string[] choices=new string[0], matches=new string[0];
+        string committed="";
+        bool editing, internalChange, filtering, disposed, selectionQueued;
+        ListBox list;
+        Form owner;
+        public event EventHandler InvalidChoice;
+        public Func<string,Image> PortraitProvider {get;set;}
+        public Color Accent {get;set;}
+        public void RefreshPortrait(){Invalidate();if(list!=null&&!list.IsDisposed)list.Invalidate();}
+        public ChampionPicker(){
+            SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
+            BackColor=Palette.Card;Height=48;MinimumSize=new Size(100,42);Accent=Palette.Gold;
+            input=new TextBox{BorderStyle=BorderStyle.None,BackColor=Palette.Input,ForeColor=Palette.Text,Font=new Font("Segoe UI",10.5F)};
+            arrow=new ActionButton{Text="▾",Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=false};
+            cue=new Label{Text="Şampiyon ara…",BackColor=Palette.Input,ForeColor=Palette.Muted,Font=new Font("Segoe UI",9F),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.IBeam};
+            Controls.Add(input);Controls.Add(arrow);Controls.Add(cue);cue.BringToFront();cue.Click+=(s,e)=>{input.Focus();ShowMatches(true);};
+            input.TextChanged+=(s,e)=>{if(internalChange)return;UpdateCue();editing=true;if(committed.Length>0){committed="";OnTextChanged(EventArgs.Empty);}ShowMatches(false);};
+            input.GotFocus+=(s,e)=>{UpdateCue();Invalidate();};
+            input.LostFocus+=(s,e)=>{UpdateCue();Invalidate();LaterValidate();};
+            arrow.Click+=(s,e)=>{if(list!=null){EndEdit();return;}input.Focus();ShowMatches(true);};
+            input.KeyDown+=(s,e)=>{
+                if(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up){
+                    if(list==null)ShowMatches(true);
+                    else if(matches.Length>0){int index=Math.Max(0,list.SelectedIndex);list.SelectedIndex=Math.Max(0,Math.Min(matches.Length-1,index+(e.KeyCode==Keys.Down?1:-1)));}
+                    e.Handled=true;e.SuppressKeyPress=true;
+                }else if(e.KeyCode==Keys.Enter&&list!=null){ChooseSelected();e.Handled=true;e.SuppressKeyPress=true;}
+                else if(e.KeyCode==Keys.Escape){EndEdit();e.Handled=true;e.SuppressKeyPress=true;}
+            };
+            Resize+=(s,e)=>Place();Place();
+        }
+        public override string Text {get{return input==null?base.Text:committed;}set{if(input==null)base.Text=value;else Commit(value??"",false);}}
+        void UpdateCue(){if(cue!=null)cue.Visible=String.IsNullOrEmpty(input.Text)&&!input.Focused;}
+        void SetInput(string text){internalChange=true;try{input.Text=text;input.SelectionLength=0;}finally{internalChange=false;}UpdateCue();Invalidate();}
+        void Commit(string value,bool notify){
+            string old=committed;committed=value;editing=false;SetInput(value);CloseList();
+            if(notify&&old!=committed)OnTextChanged(EventArgs.Empty);
+        }
+        public void SetChoices(string[] values){
+            choices=(values??new string[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if(committed.Length>0&&choices.Length>0){
+                string actual=ChampionSearch.Canonical(choices,committed);
+                if(actual==null){Commit("",true);OnInvalid();}else if(actual!=committed)Commit(actual,true);
+            }
+            if(editing&&input.Focused)ShowMatches(false);
+        }
+        void OnInvalid(){var handler=InvalidChoice;if(handler!=null)handler(this,EventArgs.Empty);}
+        void Place(){if(input==null||arrow==null||cue==null)return;input.SetBounds(51,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(12,Width-88),input.PreferredHeight);arrow.SetBounds(Math.Max(1,Width-32),4,28,Math.Max(21,Height-8));cue.Bounds=input.Bounds;UpdateCue();if(list!=null)PositionList();}
+        protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,input!=null&&input.Focused?Accent:committed.Length>0?Color.FromArgb(65,83,104):Palette.Line);
+            int size=Math.Max(24,Math.Min(37,Height-10));Image image=committed.Length>0&&PortraitProvider!=null?PortraitProvider(committed):null;
+            Palette.Portrait(e.Graphics,new Rectangle(7,(Height-size)/2,size,size),image,Accent);}
+        void ShowMatches(bool all){
+            if(disposed||!IsHandleCreated)return;
+            string query=input.Text.Trim();
+            bool full=all&&!editing;
+            matches=ChampionSearch.Find(choices,query,full);
+            owner=FindForm();if(owner==null||owner.IsDisposed)return;
+            if(list==null){
+                list=new ListBox{BackColor=Palette.Input,ForeColor=Palette.Text,BorderStyle=BorderStyle.FixedSingle,IntegralHeight=false,Font=new Font("Segoe UI",10F),DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=42,TabStop=false};
+                list.DrawItem+=(s,e)=>{if(e.Index<0||list==null||e.Index>=list.Items.Count)return;bool selected=(e.State&DrawItemState.Selected)!=0&&matches.Length>0;
+                    using(var brush=new SolidBrush(selected?Color.FromArgb(37,60,55):Palette.Input))e.Graphics.FillRectangle(brush,e.Bounds);
+                    string name=list.Items[e.Index].ToString();int indent=10;
+                    if(matches.Length>0){Image icon=PortraitProvider==null?null:PortraitProvider(name);Palette.Portrait(e.Graphics,new Rectangle(e.Bounds.X+7,e.Bounds.Y+4,34,34),icon,Accent);indent=50;}
+                    TextRenderer.DrawText(e.Graphics,name,list.Font,new Rectangle(e.Bounds.X+indent,e.Bounds.Y,Math.Max(1,e.Bounds.Width-indent-6),e.Bounds.Height),matches.Length==0?Palette.Muted:selected?Palette.Green:Palette.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);};
+                list.MouseDown+=(s,e)=>{if(list==null||e.Button!=MouseButtons.Left)return;int i=list.IndexFromPoint(e.Location);if(i>=0&&i<matches.Length){string chosen=matches[i];selectionQueued=true;BeginInvoke((MethodInvoker)(()=>{try{if(!disposed){Commit(chosen,true);input.Focus();}}finally{selectionQueued=false;}}));}};
+                list.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){ChooseSelected();e.Handled=true;}else if(e.KeyCode==Keys.Escape){EndEdit();e.Handled=true;}};
+                list.LostFocus+=(s,e)=>LaterValidate();
+                owner.Controls.Add(list);TryDarkList(list);owner.Deactivate+=OwnerDeactivated;owner.Resize+=OwnerResized;
+                if(!filtering){Application.AddMessageFilter(this);filtering=true;}
+            }
+            list.BeginUpdate();list.Items.Clear();
+            if(matches.Length>0){list.Items.AddRange(matches.Cast<object>().ToArray());list.SelectedIndex=0;}
+            else list.Items.Add(choices.Length==0?"Şampiyon listesi bekleniyor…":"Eşleşen şampiyon yok");
+            list.EndUpdate();PositionList();list.BringToFront();
+        }
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr handle,string app,string id);
+        static void TryDarkList(ListBox box){try{SetWindowTheme(box.Handle,"DarkMode_Explorer",null);}catch{}}
+        void PositionList(){
+            if(owner==null||list==null)return;
+            Point p=owner.PointToClient(PointToScreen(new Point(0,Height+3)));
+            int height=Math.Min(338,Math.Max(44,list.Items.Count*42+2));
+            if(p.Y+height>owner.ClientSize.Height)p.Y=owner.PointToClient(PointToScreen(new Point(0,0))).Y-height-3;
+            p.Y=Math.Max(0,p.Y);p.X=Math.Max(0,Math.Min(p.X,owner.ClientSize.Width-Math.Max(Width,150)));
+            list.SetBounds(p.X,p.Y,Math.Min(Math.Max(Width,150),Math.Max(1,owner.ClientSize.Width-p.X)),height);
+        }
+        void ChooseSelected(){if(list==null||list.SelectedIndex<0||list.SelectedIndex>=matches.Length)return;string result=matches[list.SelectedIndex];selectionQueued=true;BeginInvoke((MethodInvoker)(()=>{try{if(!disposed){Commit(result,true);input.Focus();input.SelectionLength=0;}}finally{selectionQueued=false;}}));}
+        void LaterValidate(){if(disposed||!IsHandleCreated)return;try{BeginInvoke((MethodInvoker)(()=>{if(!disposed&&!selectionQueued&&!ContainsFocus&&(list==null||!list.ContainsFocus))EndEdit();}));}catch(InvalidOperationException){}}
+        void OwnerDeactivated(object s,EventArgs e){EndEdit();}
+        void OwnerResized(object s,EventArgs e){EndEdit();}
+        void EndEdit(){
+            bool invalid=editing&&!String.IsNullOrWhiteSpace(input.Text);
+            if(editing)Commit("",true);else CloseList();
+            if(invalid)OnInvalid();
+        }
+        void CloseList(){
+            if(filtering){Application.RemoveMessageFilter(this);filtering=false;}
+            if(owner!=null){owner.Deactivate-=OwnerDeactivated;owner.Resize-=OwnerResized;}
+            if(list!=null){var old=list;list=null;if(owner!=null&&!owner.IsDisposed)owner.Controls.Remove(old);old.Dispose();}
+            owner=null;matches=new string[0];
+        }
+        public bool PreFilterMessage(ref Message m){
+            if(list!=null&&(m.Msg==0x201||m.Msg==0x204||m.Msg==0x207||m.Msg==0xA1)){
+                Point p=Cursor.Position;
+                if(!RectangleToScreen(ClientRectangle).Contains(p)&&!list.RectangleToScreen(list.ClientRectangle).Contains(p))EndEdit();
+            }
+            return false;
+        }
+        protected override void Dispose(bool disposing){if(disposing){disposed=true;CloseList();}base.Dispose(disposing);}
+    }
+}
