@@ -28,8 +28,22 @@ namespace LoLReady {
                 return null;
             }
         }
+        sealed class IdentityFixture : IClient {
+            public int Calls;
+            public object Request(string method,string path,object body=null){
+                if(method!="GET"||path!="/lol-summoner/v1/current-summoner"||body!=null)throw new Exception("Unexpected identity request");
+                Calls++;return new Dictionary<string,object>{{"gameName","Example"},{"tagLine","TR1"}};
+            }
+        }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            var identityClient=new IdentityFixture();
+            Check(ClientIdentity.Read(identityClient)=="Example#TR1"&&identityClient.Calls==1,"single read-only identity request");
+            Check(ClientIdentity.Parse(new Dictionary<string,object>{{"gameName","Example"},{"tagLine","TR1"},{"puuid","private"}})=="Example#TR1","Riot ID from local response");
+            Check(ClientIdentity.Parse(new Dictionary<string,object>{{"gameName","Example"}})=="","no fabricated tagline");
+            Check(ClientIdentity.Parse(new Dictionary<string,object>{{"gameName","Example#bad"},{"tagLine","TR1"}})=="","reject malformed identity");
+            Check(ClientIdentity.Parse(null)=="","missing identity safe");
+            Check(ClientIdentity.Parse(new Dictionary<string,object>{{"gameName","Çağrı"},{"tagLine","TR1"}})=="Çağrı#TR1","Unicode account identity");
             var rosterJson=new System.Web.Script.Serialization.JavaScriptSerializer();
             var mixed=rosterJson.DeserializeObject("[{\"id\":90,\"name\":\"Malzahar\"},{\"id\":60090,\"name\":\"Malzahar\"},{\"id\":60266,\"name\":\"Aatrox\"},{\"id\":266,\"name\":\"Aatrox\"},{\"id\":60020,\"name\":\"Classic only\"},{\"id\":157,\"name\":\"Yasuo\"}]");
             var standard=ChampionRoster.FromClient(mixed);

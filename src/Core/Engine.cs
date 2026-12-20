@@ -64,6 +64,9 @@ namespace LoLReady {
             port = p;
             authorization = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("riot:" + parts[3]));
         }
+        // Separate serializer and request context for the read-only identity worker.
+        Lcu(int port,string authorization){this.port=port;this.authorization=authorization;}
+        internal Lcu CreatePeer(){return new Lcu(port,authorization);}
         public object Request(string method, string path, object body = null) {
             // Request-scoped acceptance of Riot's self-signed LCU certificate.
             // Fixed loopback host only; no proxy, no redirects.

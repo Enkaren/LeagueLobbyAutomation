@@ -50,7 +50,11 @@ namespace LoLReady {
         bool titleDragging, maximizeQueued; Point dragStart, formStart;
         DateTime lastMaximize=DateTime.MinValue;
         readonly Dictionary<string,bool> toggles=new Dictionary<string,bool>{{"accept",false},{"pick",false},{"lock",false},{"ban",false}};
-        readonly Label connection,phase,acceptCount,pickCount,lockCount,banCount,saveLabel,activeCount;
+        readonly Label connection,phase,acceptCount,pickCount,lockCount,banCount,saveLabel,activeCount,accountLabel;
+        RoundedCard activeChip,connectionChip;
+        ActionButton haltButton;
+        volatile Lcu identityClient;
+        string riotId="";
         PortraitCache portraits;
         Label portraitStatus;
         Button retryPortraits;
@@ -81,6 +85,17 @@ namespace LoLReady {
         sealed class LogEntry {
             readonly string time, message;
             public LogEntry(string msg){message=msg;time=DateTime.Now.ToString("HH:mm:ss");}
+            public string Time{get{return time;}}
+            public string Message{get{return L.Log(message);}}
+            public string Kind{get{
+                if(message.IndexOf("could not be verified",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("confirmation unavailable",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("failed",StringComparison.OrdinalIgnoreCase)>=0)return "warn";
+                if(message=="Match accepted.")return "accept";
+                if(message.StartsWith("Champion selected:"))return "pick";
+                if(message.StartsWith("Champion locked:"))return "lock";
+                if(message.StartsWith("Champion banned:"))return "ban";
+                if(message=="Automation stopped.")return "stop";
+                return "info";
+            }}
             public override string ToString(){return time+"   "+L.Log(message);}
         }
 
@@ -92,7 +107,7 @@ namespace LoLReady {
             saved=Storage.Load(Storage.FileName);L.Turkish=saved.Language=="tr";
             var outer=new TableLayoutPanel {Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(24,9,24,15),ColumnCount=1,RowCount=3};
             outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            outer.RowStyles.Add(new RowStyle(SizeType.Absolute,64));
+            outer.RowStyles.Add(new RowStyle(SizeType.Absolute,76));
             outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             outer.RowStyles.Add(new RowStyle(SizeType.Absolute,45));
             var windowLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=Bg};
@@ -102,12 +117,16 @@ namespace LoLReady {
             outer.Margin=Padding.Empty;windowLayout.Controls.Add(outer,0,1);Controls.Add(windowLayout);
             var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,8)};
             header.RowStyles.Add(new RowStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));
-            var brand=LocalLabel("Dashboard",TextColor,23,true);brand.Dock=DockStyle.Fill;brand.TextAlign=ContentAlignment.MiddleLeft;
+            var identityHeader=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
+            identityHeader.RowStyles.Add(new RowStyle(SizeType.Absolute,24));identityHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            accountLabel=LabelOf(L.T("No account connected"),Muted,10,true);accountLabel.AutoEllipsis=true;
+            var brand=LocalLabel("Dashboard",TextColor,23,true);brand.TextAlign=ContentAlignment.MiddleLeft;
+            identityHeader.Controls.Add(accountLabel,0,0);identityHeader.Controls.Add(brand,0,1);
             connection=LabelOf(L.T("●  Looking for client"),Muted,10,true);connection.Dock=DockStyle.Fill;connection.TextAlign=ContentAlignment.MiddleCenter;
             activeCount=LabelOf(L.T("0 / 4 active"),Muted,10,true);activeCount.TextAlign=ContentAlignment.MiddleCenter;
-            var activeChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,10,0,10),Padding=new Padding(6)};activeChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));activeChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));activeChip.Controls.Add(activeCount,0,0);
-            var connectionChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,10,0,10),Padding=new Padding(6)};connectionChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));connectionChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));connectionChip.Controls.Add(connection,0,0);
-            header.Controls.Add(brand,0,0);header.Controls.Add(activeChip,1,0);header.Controls.Add(connectionChip,2,0);outer.Controls.Add(header,0,0);
+            activeChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,15,0,15),Padding=new Padding(6)};activeChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));activeChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));activeChip.Controls.Add(activeCount,0,0);
+            connectionChip=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=new Padding(8,15,0,15),Padding=new Padding(6)};connectionChip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));connectionChip.RowStyles.Add(new RowStyle(SizeType.Percent,100));connectionChip.Controls.Add(connection,0,0);
+            header.Controls.Add(identityHeader,0,0);header.Controls.Add(activeChip,1,0);header.Controls.Add(connectionChip,2,0);outer.Controls.Add(header,0,0);
             var chrome=new Panel{Dock=DockStyle.Top,Height=49,BackColor=Bg};
             var mark=new BrandMark{Dock=DockStyle.Left,Width=52};
             var title=LabelOf("LoL Ready   ·   v"+GitUpdater.Version,TextColor,11,true);title.Dock=DockStyle.Fill;
@@ -175,17 +194,20 @@ namespace LoLReady {
             var logHeader=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0)};
             logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,87));logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,91));
             logHeader.Controls.Add(LocalLabel("Activity log",TextColor,12,true),0,0);
-            var clear=LocalButton("Clear");clear.Click+=(s,e)=>logs.Items.Clear();logHeader.Controls.Add(clear,2,0);
-            var copy=LocalButton("Copy");copy.Click+=(s,e)=>{try{if(logs.Items.Count>0)Clipboard.SetText(String.Join(Environment.NewLine,logs.Items.Cast<object>().Select(x=>x.ToString())));}catch(Exception){}};logHeader.Controls.Add(copy,1,0);
+            var clear=LocalButton("Clear");clear.Glyph="clear";clear.Click+=(s,e)=>logs.Items.Clear();logHeader.Controls.Add(clear,2,0);
+            var copy=LocalButton("Copy");copy.Glyph="copy";copy.Click+=(s,e)=>{try{if(logs.Items.Count>0)Clipboard.SetText(String.Join(Environment.NewLine,logs.Items.Cast<object>().Select(x=>x.ToString())));}catch(Exception){}};logHeader.Controls.Add(copy,1,0);
             history.Controls.Add(logHeader,0,0);
-            logs=new ListBox {Dock=DockStyle.Fill,BackColor=Color.FromArgb(19,22,27),ForeColor=TextColor,BorderStyle=BorderStyle.None,Font=new Font("Segoe UI",10F),DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=31,IntegralHeight=false,HorizontalScrollbar=false,Margin=new Padding(0,4,0,0)};
-            logs.DrawItem+=(s,e)=>{if(e.Index<0)return;string line=logs.Items[e.Index].ToString();bool selected=(e.State&DrawItemState.Selected)!=0;
-                using(var brush=new SolidBrush(selected?Color.FromArgb(41,55,73):e.Index%2==0?Color.FromArgb(16,24,35):Color.FromArgb(18,27,39)))e.Graphics.FillRectangle(brush,e.Bounds);
-                Color fg=line.Contains("could not be verified")||line.Contains("confirmation unavailable")||line.Contains("doğrulanamadı")||line.Contains("onay alınamadı")?Color.FromArgb(255,195,130):line.Contains("locked:")||line.Contains("banned:")||line.Contains("accepted")||line.Contains("kilitlendi:")||line.Contains("banlandı:")||line.Contains("kabul edildi")?Green:TextColor;
-                string timestamp=line.Length>=8?line.Substring(0,8):"";string message=line.Length>=11?line.Substring(11):line;
-                using(var dot=new SolidBrush(fg==TextColor?Palette.Muted:fg))e.Graphics.FillEllipse(dot,e.Bounds.X+9,e.Bounds.Y+13,5,5);
-                TextRenderer.DrawText(e.Graphics,timestamp,logs.Font,new Rectangle(e.Bounds.X+22,e.Bounds.Y,76,e.Bounds.Height),Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-                TextRenderer.DrawText(e.Graphics,message,logs.Font,new Rectangle(e.Bounds.X+105,e.Bounds.Y,Math.Max(1,e.Bounds.Width-110),e.Bounds.Height),fg,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            logs=new ListBox {Dock=DockStyle.Fill,BackColor=Palette.Input,ForeColor=TextColor,BorderStyle=BorderStyle.None,Font=new Font("Segoe UI",10F),DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=34,IntegralHeight=false,HorizontalScrollbar=false,Margin=new Padding(0,4,0,0)};
+            logs.DrawItem+=(s,e)=>{
+                if(e.Index<0)return;var entry=logs.Items[e.Index] as LogEntry;if(entry==null)return;
+                bool selected=(e.State&DrawItemState.Selected)!=0;
+                using(var brush=new SolidBrush(selected?Color.FromArgb(31,49,62):e.Index%2==0?Palette.Input:Color.FromArgb(17,25,38)))e.Graphics.FillRectangle(brush,e.Bounds);
+                Color accent=entry.Kind=="warn"?Gold:entry.Kind=="ban"||entry.Kind=="stop"?Palette.Rose:entry.Kind=="lock"?Gold:entry.Kind=="info"?Muted:Green;
+                var tile=new Rectangle(e.Bounds.X+7,e.Bounds.Y+5,24,24);
+                Palette.Rounded(e.Graphics,tile,6,Palette.Blend(Palette.Input,accent,.13f),Color.Transparent);
+                UiGlyph.Draw(e.Graphics,entry.Kind,new Rectangle(tile.X+4,tile.Y+4,16,16),accent);
+                TextRenderer.DrawText(e.Graphics,entry.Time,logs.Font,new Rectangle(e.Bounds.X+39,e.Bounds.Y,74,e.Bounds.Height),Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(e.Graphics,entry.Message,logs.Font,new Rectangle(e.Bounds.X+119,e.Bounds.Y,Math.Max(1,e.Bounds.Width-125),e.Bounds.Height),entry.Kind=="info"?TextColor:accent,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
             };
             history.Controls.Add(logs,0,1);right.Controls.Add(history,0,1);
 
@@ -193,15 +215,15 @@ namespace LoLReady {
             footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,102));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));
             var note=LocalLabel("Not endorsed by Riot; account penalties are possible.",Muted,9,false);note.Dock=DockStyle.Fill;note.TextAlign=ContentAlignment.MiddleLeft;
             footer.Controls.Add(note,0,0);
-            var settings=LocalButton("Settings");settings.Click+=(s,e)=>ChooseSettings();footer.Controls.Add(settings,1,0);
-            var path=LocalButton("Connection settings");path.Click+=(s,e)=>ChoosePath();footer.Controls.Add(path,2,0);
-            var halt=LocalButton("Stop all");halt.ForeColor=Color.FromArgb(255,190,194);halt.Click+=(s,e)=>DisableAll();footer.Controls.Add(halt,3,0);
+            var settings=LocalButton("Settings");settings.Glyph="settings";settings.Click+=(s,e)=>ChooseSettings();footer.Controls.Add(settings,1,0);
+            var path=LocalButton("Connection settings");path.Glyph="folder";path.Click+=(s,e)=>ChoosePath();footer.Controls.Add(path,2,0);
+            haltButton=LocalButton("Stop all");haltButton.Glyph="stop";haltButton.Accent=Palette.Rose;haltButton.ForeColor=Muted;haltButton.Click+=(s,e)=>DisableAll();footer.Controls.Add(haltButton,3,0);
             outer.Controls.Add(footer,0,2);
             saveTimer.Interval=400;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Persist();};
             portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
-            Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();CheckUpdates(false);updateTimer.Start();};
+            Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();new Thread(IdentityWork){IsBackground=true,Name="Local identity"}.Start();CheckUpdates(false);updateTimer.Start();};
             updateTimer.Tick+=(s,e)=>CheckUpdates(false);
             SetupTray();
             restoreTimer.Interval=250;restoreTimer.Tick+=(s,e)=>{if(restoreEvent.WaitOne(0))RestoreWindow();};restoreTimer.Start();
@@ -307,14 +329,20 @@ namespace LoLReady {
             var card=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=rows,BackColor=PanelBg,Padding=new Padding(16,12,16,12),Margin=new Padding(0)};
             card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));return card;
         }
-        static Button MakeButton(string text) {
+        static ActionButton MakeButton(string text) {
             return new ActionButton {Text=text,Dock=DockStyle.Fill,ForeColor=TextColor,Margin=new Padding(4,3,0,3),TabStop=true};
         }
         Label LocalLabel(string key,Color color,float size,bool bold){var label=LabelOf(L.T(key),color,size,bold);localized[label]=key;return label;}
-        Button LocalButton(string key){var button=MakeButton(L.T(key));localized[button]=key;return button;}
+        ActionButton LocalButton(string key){var button=MakeButton(L.T(key));localized[button]=key;return button;}
         void SetUpdate(string key){updateKey=key;updateButton.HasUpdate=key=="Update available";updateButton.AccessibleName=L.T(key);updateTip.SetToolTip(updateButton,L.T(key));updateButton.Invalidate();}
         void SetSave(string key){saveKey=key;saveLabel.Text=L.T(key);}
-        void RefreshStatus(){connection.Text="●  "+L.T(statusKey);connection.ForeColor=connectedNow?Green:Muted;phase.Text=L.T(phaseKey);}
+        void RefreshStatus(){
+            connection.Text="●  "+L.T(statusKey);connection.ForeColor=connectedNow?Green:Muted;connectionChip.Accent=connectedNow?Green:Color.Empty;
+            phase.Text=L.T(phaseKey);
+            string account=connectedNow&&riotId.Length>0?riotId:L.T(connectedNow?"Account identity unavailable":"No account connected");
+            if(accountLabel.Text!=account)accountLabel.Text=account;
+            accountLabel.ForeColor=connectedNow&&riotId.Length>0?Green:Muted;
+        }
         void ApplyLanguage(string language){
             CloseUpdatePanel();saved.Language=language;L.Turkish=language=="tr";
             SuspendLayout();
@@ -352,14 +380,14 @@ namespace LoLReady {
             return grid;
         }
         Label MiniStat(TableLayoutPanel parent,int col,int row,string title){
-            var card=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=new Padding(3),Padding=new Padding(10,7,10,7),BackColor=PanelBg};
+            var card=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=new Padding(3),Padding=new Padding(10,7,10,7),BackColor=PanelBg,Accent=title=="Ban"?Palette.Rose:title=="Lock-in"?Gold:Green};
             card.RowStyles.Add(new RowStyle(SizeType.Absolute,18));card.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             card.Controls.Add(LocalLabel(title,Muted,9,false),0,0);var value=LabelOf("0",title=="Ban"?Palette.Rose:title=="Lock-in"?Gold:Palette.Green,18,true);card.Controls.Add(value,0,1);
             parent.Controls.Add(card,col,row);return value;
         }
         void RefreshToggle(){
             foreach(var kv in switches){kv.Value.Active=toggles[kv.Key];kv.Value.Invalidate();}
-            switches["lock"].Enabled=toggles["pick"];int n=toggles.Count(kv=>kv.Value);activeCount.Text=n+L.T(" / 4 active");activeCount.ForeColor=n>0?Green:Muted;
+            switches["lock"].Enabled=toggles["pick"];int n=toggles.Count(kv=>kv.Value);activeCount.Text=n+L.T(" / 4 active");activeCount.ForeColor=n>0?Green:Muted;activeChip.Accent=n>0?Green:Color.Empty;haltButton.Emphasized=n>0;haltButton.ForeColor=n>0?Palette.Rose:Muted;haltButton.Invalidate();
         }
         int[] Resolve(ChampionPicker[] boxes){return boxes.Select(b=>{int id;string t=b.Text.Trim();return champIds.TryGetValue(t,out id)?id:0;}).Where(i=>i>0).Distinct().Take(3).ToArray();}
         void RefreshOptions(){
@@ -392,7 +420,10 @@ namespace LoLReady {
             var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(530,360),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(22,14,22,14)};
                 foreach(int height in new[]{44,76,32,58,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
-                var heading=LabelOf(L.T("Settings"),TextColor,17,true);shell.Controls.Add(heading,0,0);
+                var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
+                header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,38));
+                var heading=LabelOf(L.T("Settings"),TextColor,16,true);header.Controls.Add(heading,0,0);
+                var dismiss=new ActionButton{Text="×",Dock=DockStyle.Fill,ForeColor=Muted,AccessibleName=L.T("Close"),Margin=new Padding(4,2,0,4)};dismiss.Click+=(s,e)=>dialog.Close();header.Controls.Add(dismiss,1,0);shell.Controls.Add(header,0,0);
                 var langGrid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Margin=Padding.Empty};
                 langGrid.RowStyles.Add(new RowStyle(SizeType.Absolute,25));langGrid.RowStyles.Add(new RowStyle(SizeType.Percent,100));langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
                 var langTitle=LabelOf(L.T("Language"),Muted,10,true);langGrid.Controls.Add(langTitle,0,0);langGrid.SetColumnSpan(langTitle,2);
@@ -404,10 +435,10 @@ namespace LoLReady {
                 start.Click+=(s,e)=>{if(start.Enabled)start.Active=!start.Active;};tray.Click+=(s,e)=>tray.Active=!tray.Active;
                 shell.Controls.Add(start,0,3);shell.Controls.Add(tray,0,4);
                 var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
-                var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.Size=new Size(112,36);ok.ForeColor=Green;
+                var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.Size=new Size(112,36);ok.ForeColor=Green;ok.Emphasized=true;
                 var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.Size=new Size(112,36);cancel.Click+=(s,e)=>dialog.Close();
                 actions.Controls.Add(ok);actions.Controls.Add(cancel);shell.Controls.Add(actions,0,5);
-                Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");en.ForeColor=L.Turkish?Muted:Green;tr.ForeColor=L.Turkish?Green:Muted;
+                Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");en.ForeColor=L.Turkish?Muted:Green;tr.ForeColor=L.Turkish?Green:Muted;en.Emphasized=!L.Turkish;tr.Emphasized=L.Turkish;en.Invalidate();tr.Invalidate();dismiss.AccessibleName=L.T("Close");
                     start.Text=L.T("Start with Windows");start.Subtitle=L.T("Launch at sign-in");tray.Text=L.T("Close to system tray");tray.Subtitle=L.T("Keep running when the window closes");start.AccessibleName=start.Text;tray.AccessibleName=tray.Text;start.Invalidate();tray.Invalidate();ok.Text=L.T("Save");cancel.Text=L.T("Cancel");};
                 en.Click+=(s,e)=>{ApplyLanguage("en");refresh();};tr.Click+=(s,e)=>{ApplyLanguage("tr");refresh();};refresh();
                 ok.Click+=(s,e)=>{
@@ -438,7 +469,7 @@ namespace LoLReady {
                 routeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));routeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
                 routeRow.RowStyles.Add(new RowStyle(SizeType.Absolute,39));routeRow.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 var autoButton=MakeButton(L.T("Auto detect"));autoButton.Click+=(s,e)=>{selected="";update();};routeRow.Controls.Add(autoButton,0,0);
-                var browse=MakeButton(L.T("Browse folder…"));
+                var browse=MakeButton(L.T("Browse folder…"));browse.Glyph="folder";
                 var routeHint=LabelOf(L.T("Select the League of Legends installation folder."),Muted,9,false);
                 browse.Click+=(s,e)=>{
                     try{
@@ -456,7 +487,7 @@ namespace LoLReady {
                 var actions=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty};
                 actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
                 var cancel=MakeButton(L.T("Cancel"));cancel.Click+=(s,e)=>dialog.Close();actions.Controls.Add(cancel,1,0);
-                var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.Click+=(s,e)=>{saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");dialog.Close();};actions.Controls.Add(ok,2,0);
+                var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.Emphasized=true;ok.Click+=(s,e)=>{saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");dialog.Close();};actions.Controls.Add(ok,2,0);
                 shell.Controls.Add(actions,0,4);dialog.Controls.Add(shell);dialog.CancelButton=cancel;dialog.AcceptButton=ok;update();
                 dialog.FormClosed+=(s,e)=>pathWindow=null;dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
         }
@@ -476,7 +507,7 @@ namespace LoLReady {
             foreach(var box in picks.Concat(bans))if(box!=null)box.RefreshPortrait();
             if(portraits==null||portraitStatus==null)return;
             int total=champIds.Values.Distinct().Count(),count=portraits.CountReady(champIds.Values);
-            string value=total==0?"":L.T("Images")+" "+count+"/"+total;
+            string value=total==0||count==total?"":L.T("Images")+" "+count+"/"+total;
             if(portraitStatus.Text!=value)portraitStatus.Text=value;
             portraitStatus.ForeColor=total>0&&count==total?Green:Muted;
             retryPortraits.Visible=total>0&&count<total;
@@ -499,20 +530,41 @@ namespace LoLReady {
             try{Directory.CreateDirectory(Storage.Folder);File.WriteAllText(System.IO.Path.Combine(Storage.Folder,"champions.json"),new JavaScriptSerializer().Serialize(roster));}catch{}
             UI(()=>{ApplyRoster(roster);saveTimer.Stop();saveTimer.Start();});
         }
+        void SetIdentityClient(Lcu value){
+            identityClient=value;
+            UI(()=>{if(!Object.ReferenceEquals(identityClient,value))return;riotId="";RefreshStatus();});
+        }
+        void IdentityWork(){
+            Lcu last=null;DateTime next=DateTime.MinValue;
+            while(!stop.WaitOne(0)){
+                var current=identityClient;
+                if(!Object.ReferenceEquals(last,current)){last=current;next=DateTime.MinValue;}
+                if(current!=null&&DateTime.UtcNow>=next){
+                    string identity="";
+                    try{identity=ClientIdentity.Read(current);}
+                    catch(WebException e){if(e.Response!=null)e.Response.Close();}
+                    catch(Exception){}
+                    next=DateTime.UtcNow.AddSeconds(identity.Length>0?5:4);
+                    string display=identity;
+                    UI(()=>{if(Object.ReferenceEquals(identityClient,current)){riotId=display;RefreshStatus();}});
+                }
+                stop.WaitOne(500);
+            }
+        }
         void Work(){
             IClient client=null;Engine engine=null;string activePath=null;bool loaded=false;
             while(!stop.WaitOne(0)){
                 Options opt;lock(gate)opt=options;
-                if(opt.Path!=activePath){client=null;if(portraits!=null)portraits.SetClient(null);activePath=opt.Path;}
+                if(opt.Path!=activePath){client=null;SetIdentityClient(null);if(portraits!=null)portraits.SetClient(null);activePath=opt.Path;}
                 try{
                     if(client==null){string file=Lcu.Discover(opt.Path);if(file==null){Status(false,"Waiting for client","None");stop.WaitOne(1800);continue;}
-                        client=new Lcu(file);if(portraits!=null)portraits.SetClient((Lcu)client);UI(RefreshPortraits);engine=new Engine(Log,ChampName);loaded=false;}
+                        client=new Lcu(file);SetIdentityClient(((Lcu)client).CreatePeer());if(portraits!=null)portraits.SetClient((Lcu)client);UI(RefreshPortraits);engine=new Engine(Log,ChampName);loaded=false;}
                     string p=engine.Tick(client,opt,EnabledNow);Status(true,"Client connected",p);
                     if(!loaded){try{var data=client.Request("GET",Engine.Champions);((Lcu)client).SetPortraitPaths(data);if(portraits!=null)portraits.SetClient((Lcu)client);LoadChampions(data);loaded=Json.Arr(data).Any();}catch(WebException){}}
                 }catch(WebException e){
                     var resp=e.Response as HttpWebResponse;int code=resp==null?0:(int)resp.StatusCode;if(resp!=null)resp.Close();
-                    if(code!=404&&code!=409){client=null;if(portraits!=null)portraits.SetClient(null);Status(false,"Reconnecting","None");}
-                }catch(Exception){client=null;if(portraits!=null)portraits.SetClient(null);Status(false,"Reconnecting","None");}
+                    if(code!=404&&code!=409){client=null;SetIdentityClient(null);if(portraits!=null)portraits.SetClient(null);Status(false,"Reconnecting","None");}
+                }catch(Exception){client=null;SetIdentityClient(null);if(portraits!=null)portraits.SetClient(null);Status(false,"Reconnecting","None");}
                 stop.WaitOne(client!=null?800:1800);
             }
         }

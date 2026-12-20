@@ -4,6 +4,8 @@ namespace LoLReady {
     internal static class L {
         public static bool Turkish { get; set; }
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
+            {"No account connected","Bağlı hesap yok"},
+            {"Account identity unavailable","Hesap bilgisi alınamadı"},
             {"Minimized to tray","Sistem tepsisine alındı"},
             {"Your enabled automation keeps running.","Etkin otomasyonların çalışmaya devam ediyor."},
             {"Images","Görseller"},
