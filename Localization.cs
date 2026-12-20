@@ -6,6 +6,8 @@ namespace LoLReady {
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
             {"Language","Dil"},
             {"Settings","Ayarlar"},
+            {"Checking for updates…","Güncellemeler denetleniyor…"},
+            {"Preparing update…","Güncelleme hazırlanıyor…"},
             {"Still running","Çalışmaya devam ediyor"},
             {"LoL Ready is still running in the system tray. Click its icon to reopen.","LoL Ready sistem tepsisinde çalışmaya devam ediyor. Açmak için simgesine tıkla."},
             {"Looking for client","İstemci aranıyor"},

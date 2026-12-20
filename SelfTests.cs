@@ -30,6 +30,10 @@ namespace LoLReady {
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            Check(GitUpdater.NeedsRebuild("0.4.0","0.3.9"),"source ahead of executable");
+            Check(!GitUpdater.NeedsRebuild("0.4.0","0.4.0")&&!GitUpdater.NeedsRebuild("0.3.9","0.4.0"),"do not rebuild same or older versions");
+            Check(GitUpdater.ValidPlan(new string('a',40),new string('a',40),"0.4.0","0.3.9"),"same commit repair allowed for older executable");
+            Check(!GitUpdater.ValidPlan(new string('a',40),new string('a',40),"0.4.0","0.4.0"),"same commit without version mismatch rejected");
             Check(SwitchRow.Ease(0)==0&&SwitchRow.Ease(1)==1&&SwitchRow.Ease(.5f)==.5f,"switch easing endpoints");
             Check(SwitchRow.Ease(.1f)<.1f&&SwitchRow.Ease(.9f)>.9f,"switch ease in/out");
             Check(PortraitSource.ValidVersion("16.24.1")&&!PortraitSource.ValidVersion("../bad"),"CDN version validation");

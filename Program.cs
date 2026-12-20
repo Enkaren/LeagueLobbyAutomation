@@ -61,7 +61,11 @@ namespace LoLReady {
         readonly ToolTip updateTip=new ToolTip();
         readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=300000};
         bool manualRequested;UpdateInfo pendingUpdate;
-        Form settingsWindow,pathWindow,updatePrompt;
+        Form settingsWindow,pathWindow;
+        RoundedCard updatePanel;
+        Label updateMessage;
+        Button updateInstall;
+        UpdateInfo offeredUpdate;
         TrayToast toast;
         NotifyIcon trayIcon;
         ContextMenuStrip trayMenu;
@@ -194,7 +198,7 @@ namespace LoLReady {
             FormClosing+=(s,e)=>{
                 if(DesktopIntegration.ShouldHideOnClose(e.CloseReason,saved.CloseToTray,forceExit)){
                     e.Cancel=true;saveTimer.Stop();Persist();
-                    if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();if(updatePrompt!=null)updatePrompt.Close();
+                    if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();CloseUpdatePanel();
                     var area=Screen.FromControl(this).WorkingArea;Hide();ShowInTaskbar=false;
                     ShowToast(L.T("Still running"),L.T("LoL Ready is still running in the system tray. Click its icon to reopen."),area);
                     return;
@@ -210,30 +214,52 @@ namespace LoLReady {
         }
         void CheckUpdates(bool manual){
             if(closing)return;
-            if(checkingUpdate){if(manual)manualRequested=true;return;}
+            if(checkingUpdate){if(manual){manualRequested=true;ShowUpdatePanel(L.T("Checking for updates…"),null);}return;}
             if(manual&&pendingUpdate!=null){OfferUpdate(pendingUpdate);return;}
-            checkingUpdate=true;manualRequested=manual;SetUpdate("Checking…");
+            checkingUpdate=true;manualRequested=manual;SetUpdate("Checking…");if(manual)ShowUpdatePanel(L.T("Checking for updates…"),null);
             var thread=new Thread(()=>{
                 UpdateInfo info=null;try{info=GitUpdater.Check();}catch(Exception){}
                 UI(()=>{
                     bool requested=manualRequested;manualRequested=false;checkingUpdate=false;
-                    if(info==null){SetUpdate(pendingUpdate==null?"Check updates":"Update available");if(requested&&Visible)ShowToast(L.T("Software update"),L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),Screen.FromControl(this).WorkingArea);return;}
+                    if(info==null){SetUpdate(pendingUpdate==null?"Check updates":"Update available");if(requested&&Visible)ShowUpdatePanel(L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),null);return;}
                     pendingUpdate=info.Available?info:null;SetUpdate(info.Available?"Update available":"Check updates");
                     // Scheduled checks only update the gear indicator, never activate a window or install.
                     if(!requested||!Visible)return;
-                    if(!info.Available){ShowToast(L.T("Software update"),L.T("You are up to date."),Screen.FromControl(this).WorkingArea);return;}
+                    if(!info.Available){ShowUpdatePanel(L.T("You are up to date."),null);return;}
                     OfferUpdate(info);
                 });
             }){IsBackground=true,Name="Update check"};thread.Start();
         }
         void OfferUpdate(UpdateInfo info){
-            if(updatePrompt!=null&&!updatePrompt.IsDisposed){updatePrompt.Activate();return;}
             string detail=String.IsNullOrEmpty(info.Version)?info.Target.Substring(0,7):"v"+info.Version;
-            updatePrompt=SilentDialog.Open(this,L.T("Software update"),L.T("A new update is available:")+" "+detail+Environment.NewLine+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),()=>{
-                try{DisableAll();Persist();GitUpdater.Launch(info);forceExit=true;Close();}
-                catch(Exception){ShowToast(L.T("Software update"),L.T("Could not launch the updater. Close the app and run Update.bat."),Screen.FromControl(this).WorkingArea);}
-            });
-            updatePrompt.FormClosed+=(s,e)=>updatePrompt=null;
+            ShowUpdatePanel(L.T("A new update is available:")+" "+detail+Environment.NewLine+L.T("Install now? Automation will stop, the app will close, build and reopen."),info);
+        }
+        void CloseUpdatePanel(){
+            if(updatePanel==null)return;
+            var panel=updatePanel;updatePanel=null;offeredUpdate=null;Controls.Remove(panel);panel.Dispose();
+        }
+        void ShowUpdatePanel(string message,UpdateInfo info){
+            if(closing||!Visible)return;
+            offeredUpdate=info;
+            if(updatePanel==null){
+                var panel=new RoundedCard{Size=new Size(450,188),Anchor=AnchorStyles.Top|AnchorStyles.Right,ColumnCount=1,RowCount=3,Padding=new Padding(16,12,16,12)};
+                panel.Location=new Point(Math.Max(8,ClientSize.Width-panel.Width-18),52);
+                panel.RowStyles.Add(new RowStyle(SizeType.Absolute,32));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+                panel.Controls.Add(LabelOf(L.T("Software update"),Green,13,true),0,0);
+                updateMessage=LabelOf("",TextColor,10,false);panel.Controls.Add(updateMessage,0,1);
+                var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
+                updateInstall=MakeButton(L.T("Install now"));updateInstall.Dock=DockStyle.None;updateInstall.Size=new Size(130,34);updateInstall.ForeColor=Green;
+                var dismiss=MakeButton(L.T("Close"));dismiss.Dock=DockStyle.None;dismiss.Size=new Size(100,34);dismiss.Click+=(s,e)=>CloseUpdatePanel();
+                updateInstall.Click+=(s,e)=>{
+                    var candidate=offeredUpdate;if(candidate==null||closing)return;
+                    updateInstall.Enabled=false;updateMessage.Text=L.T("Preparing update…");
+                    try{DisableAll();Persist();GitUpdater.Launch(candidate);forceExit=true;Close();}
+                    catch(Exception){updateInstall.Enabled=true;updateMessage.Text=L.T("Could not launch the updater. Close the app and run Update.bat.");}
+                };
+                actions.Controls.Add(updateInstall);actions.Controls.Add(dismiss);panel.Controls.Add(actions,0,2);
+                updatePanel=panel;Controls.Add(panel);
+            }
+            updateMessage.Text=message;updateInstall.Visible=info!=null;updateInstall.Enabled=info!=null;updatePanel.BringToFront();
         }
         void TitleDown(object sender,MouseEventArgs e){
             if(e.Button!=MouseButtons.Left)return;
@@ -274,7 +300,7 @@ namespace LoLReady {
         void SetSave(string key){saveKey=key;saveLabel.Text=L.T(key);}
         void RefreshStatus(){connection.Text="●  "+L.T(statusKey);connection.ForeColor=connectedNow?Green:Muted;phase.Text=L.T(phaseKey);}
         void ApplyLanguage(string language){
-            saved.Language=language;L.Turkish=language=="tr";
+            CloseUpdatePanel();saved.Language=language;L.Turkish=language=="tr";
             SuspendLayout();
             try{
                 foreach(var pair in localized)pair.Key.Text=L.T(pair.Value);
@@ -472,10 +498,11 @@ namespace LoLReady {
         [STAThread] public static void Main(string[] args) {
             if(args.Length>0&&args[0]=="--apply-update"){GitUpdater.Apply(args);return;}
             if(args.Contains("--self-test")) {
-                try { SelfTests.Run();File.WriteAllText("test-result.txt","PASS — all engine tests passed.");}
-                catch(Exception e){File.WriteAllText("test-result.txt","FAIL — "+e.Message);Environment.ExitCode=1;}
+                try { SelfTests.Run();File.WriteAllText("test-result.txt","PASS - all self-tests passed.");}
+                catch(Exception e){File.WriteAllText("test-result.txt","FAIL - "+e.Message);Environment.ExitCode=1;}
                 return;
             }
+            if(GitUpdater.UpdateInProgress())return;
             bool first;
             using(var mutex=new Mutex(true,"Local\\LoLReady.SingleInstance.v03",out first)){
                 if(!first){

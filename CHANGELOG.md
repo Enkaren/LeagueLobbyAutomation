@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — Preview
+
+- Manual update progress and confirmation shown inside the dashboard, without a separate dialog.
+- Detect a stale installed executable even when Git source is already current, and allow a same-commit repair build.
+- Refuse to build or pull while LoL Ready is running; distinguish compiler, self-test and executable replacement failures.
+- Retry atomic executable replacement, keep the previous executable, guard installation against concurrent launches, and record local update diagnostics.
+
 ## 0.3.9 — Preview
 
 - Custom smoothly scrolling champion list with independent draggable scrollbar and keyboard search.
