@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.8 — Standalone update groundwork (Preview)
+
+- Select the Git source updater for checkouts and a GitHub Releases updater for standalone executables. Preserve the existing confirmation and background update checks.
+- Validate stable release tags, exact repository asset URL, HTTPS redirect hosts, file size, SHA-256 and embedded version; run self-tests before atomic replacement and retain the previous executable.
+- Add localized release-update messages and deterministic tests. No public release or distribution change while Riot review is pending.
+
 ## 0.4.7 — Localized champion names and window restore (Preview)
 
 - Read official champion display names by standard champion ID from Data Dragon in the selected interface language and English. Cache names locally, load them in a background worker and fall back to client names when unavailable.

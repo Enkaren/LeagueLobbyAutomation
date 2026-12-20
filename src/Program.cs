@@ -286,20 +286,20 @@ namespace LoLReady {
             if(manual&&pendingUpdate!=null){OfferUpdate(pendingUpdate);return;}
             checkingUpdate=true;manualRequested=manual;SetUpdate("Checking…");if(manual)ShowUpdatePanel(L.T("Checking for updates…"),null);
             var thread=new Thread(()=>{
-                UpdateInfo info=null;try{info=GitUpdater.Check();}catch(Exception){}
+                UpdateInfo info=null;try{info=GitUpdater.Check();}catch(Exception ex){GitUpdater.WriteDiagnostic("Update check: "+ex.Message);}
                 UI(()=>{
                     bool requested=manualRequested;manualRequested=false;checkingUpdate=false;
-                    if(info==null){SetUpdate(pendingUpdate==null?"Check updates":"Update available");if(requested&&Visible)ShowUpdatePanel(L.T("Update check unavailable. Use an authenticated, clean Git checkout of main."),null);return;}
+                    if(info==null){SetUpdate(pendingUpdate==null?"Check updates":"Update available");if(requested&&Visible)ShowUpdatePanel(L.T(GitUpdater.IsSourceCheckout?"Update check unavailable. Use an authenticated, clean Git checkout of main.":"Release check unavailable. Try again later."),null);return;}
                     pendingUpdate=info.Available?info:null;SetUpdate(info.Available?"Update available":"Check updates");
                     // Scheduled checks only update the refresh indicator, never activate a window or install.
                     if(!requested||!Visible)return;
-                    if(!info.Available){ShowUpdatePanel(L.T("You are up to date."),null);return;}
+                    if(!info.Available){ShowUpdatePanel(L.T(info.NoRelease?"No public release is available yet.":"You are up to date."),null);return;}
                     OfferUpdate(info);
                 });
             }){IsBackground=true,Name="Update check"};thread.Start();
         }
         void OfferUpdate(UpdateInfo info){
-            ShowUpdatePanel(L.T("Install now? Automation will stop, the app will close, build and reopen."),info);
+            ShowUpdatePanel(L.T(info.Binary?"Install now? Automation will stop, the app will close, update and reopen.":"Install now? Automation will stop, the app will close, build and reopen."),info);
         }
         void CloseUpdatePanel(){
             manualRequested=false;if(updateButton!=null)updateButton.Selected=false;
@@ -327,7 +327,7 @@ namespace LoLReady {
                     var candidate=offeredUpdate;if(candidate==null||closing)return;
                     updateInstall.Enabled=false;updateMessage.Text=L.T("Preparing update…");
                     try{DisableAll();Persist();GitUpdater.Launch(candidate);forceExit=true;Close();}
-                    catch(Exception){updateInstall.Enabled=true;updateMessage.Text=L.T("Could not launch the updater. Close the app and run Update.bat.");}
+                    catch(Exception){updateInstall.Enabled=true;updateMessage.Text=L.T(candidate.Binary?"Could not launch the updater. Check folder permissions and retry.":"Could not launch the updater. Close the app and run Update.bat.");}
                 };
                 actions.Controls.Add(updateInstall);actions.Controls.Add(dismiss);panel.Controls.Add(actions,0,3);
                 updatePanel=panel;Controls.Add(panel);
@@ -666,6 +666,7 @@ namespace LoLReady {
     }
     public static class Program {
         [STAThread] public static void Main(string[] args) {
+            if(args.Length>0&&args[0]=="--apply-release"){ReleaseUpdater.Apply(args);return;}
             if(args.Length>0&&args[0]=="--apply-update"){GitUpdater.Apply(args);return;}
             if(args.Contains("--self-test")) {
                 try { SelfTests.Run();File.WriteAllText("test-result.txt","PASS - all self-tests passed.");}

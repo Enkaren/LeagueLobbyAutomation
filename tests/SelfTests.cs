@@ -36,6 +36,36 @@ namespace LoLReady {
             }
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
+        static void ReleaseTests(){
+            Check(ReleaseUpdater.MatchesVersion(System.Reflection.Assembly.GetExecutingAssembly().Location,GitUpdater.Version),"embedded executable version");
+            var asset=new Dictionary<string,object>{{"name","LoLReady.exe"},{"digest","sha256:"+new string('a',64)},{"size",100},{"state","uploaded"},{"browser_download_url","https://github.com/Enkaren/LeagueLobbyAutomation/releases/download/v1.2.3/LoLReady.exe"}};
+            var release=new Dictionary<string,object>{{"tag_name","v1.2.3"},{"draft",false},{"prerelease",false},{"assets",new object[]{asset}}};
+            var result=ReleaseUpdater.ParseRelease(release,"1.2.2");
+            Check(result.Binary&&result.Version=="1.2.3"&&result.Size==100&&result.Digest==new string('a',64),"release metadata");
+            Check(ReleaseUpdater.ParseRelease(release,"1.2.3").Version=="1.2.3"&&ReleaseUpdater.ParseRelease(release,"1.2.4").Digest==null,"no same version or downgrade");
+            release["prerelease"]=true;Check(ReleaseUpdater.ParseRelease(release,"1.2.2").Digest==null,"skip prerelease");release["prerelease"]=false;
+            release["draft"]=true;Check(ReleaseUpdater.ParseRelease(release,"1.2.2").Digest==null,"skip draft");release["draft"]=false;
+            foreach(string key in new[]{"digest","size","state","browser_download_url"}){
+                object previous=asset[key];asset[key]="invalid";bool rejected=false;
+                try{ReleaseUpdater.ParseRelease(release,"1.2.2");}catch(IOException){rejected=true;}
+                Check(rejected,"reject bad release "+key);asset[key]=previous;
+            }
+            release["assets"]=new object[]{asset,asset};bool duplicate=false;
+            try{ReleaseUpdater.ParseRelease(release,"1.2.2");}catch(IOException){duplicate=true;}
+            Check(duplicate,"reject duplicate executable");
+            Check(!ReleaseUpdater.ValidAsset(new string('a',64),0)&&!ReleaseUpdater.ValidAsset(new string('a',64),21*1024*1024),"asset size bound");
+            Check(ReleaseUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com/a"))&&!ReleaseUpdater.AllowedRedirect(new Uri("http://release-assets.githubusercontent.com/a"))&&!ReleaseUpdater.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com.example.com/a")),"asset redirect allowlist");
+            string temp=Path.Combine(Path.GetTempPath(),"LoLReady-release-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
+            try{
+                string incoming=Path.Combine(temp,"incoming.exe"),current=Path.Combine(temp,"current.exe"),backup=Path.Combine(temp,"old.exe");
+                File.WriteAllText(incoming,"new");string digest=ReleaseUpdater.Hash(incoming);
+                Check(ReleaseUpdater.VerifyPayload(incoming,digest,3),"valid release hash");
+                File.WriteAllText(incoming,"bad");Check(!ReleaseUpdater.VerifyPayload(incoming,digest,3),"tampered release rejected");
+                File.WriteAllText(incoming,"new");File.WriteAllText(current,"old");
+                ReleaseUpdater.ReplaceExecutable(incoming,current,backup);
+                Check(File.ReadAllText(current)=="new"&&File.ReadAllText(backup)=="old","atomic release replacement with backup");
+            }finally{Directory.Delete(temp,true);}
+        }
         public static void Run() {
             var identityClient=new IdentityFixture();
             Check(ClientIdentity.Read(identityClient)=="Example#TR1"&&identityClient.Calls==1,"single read-only identity request");
@@ -94,6 +124,7 @@ namespace LoLReady {
                 });
                 Check(source.Get(90).SequenceEqual(image),"missing current champion image falls back to previous patch");
             }finally{Directory.Delete(repair,true);}
+            ReleaseTests();
             Check(GitUpdater.NeedsRebuild("0.4.0","0.3.9"),"source ahead of executable");
             Check(!GitUpdater.NeedsRebuild("0.4.0","0.4.0")&&!GitUpdater.NeedsRebuild("0.3.9","0.4.0"),"do not rebuild same or older versions");
             Check(GitUpdater.ValidPlan(new string('a',40),new string('a',40),"0.4.0","0.3.9"),"same commit repair allowed for older executable");
