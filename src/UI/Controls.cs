@@ -137,6 +137,47 @@ namespace LoLReady {
         }
         protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();titleFont.Dispose();detailFont.Dispose();}base.Dispose(disposing);}
     }
+    // Fixed, single-surface warning: no nested table layouts can clip the title or icon.
+    internal sealed class StartupWarningCard : Panel {
+        internal const string MessageKey="This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.";
+        readonly Font headingFont=new Font("Segoe UI",17F,FontStyle.Bold);
+        readonly Font bodyFont=new Font("Segoe UI",11F);
+        readonly Font errorFont=new Font("Segoe UI",9F);
+        readonly ActionButton understand,exit;
+        string error="";
+        internal event EventHandler Acknowledged,ExitRequested;
+        internal StartupWarningCard(){
+            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+            Size=new Size(544,238);BackColor=Palette.Card;
+            understand=new ActionButton{Text=L.T("I understand"),Font=bodyFont,ForeColor=Palette.Gold,Accent=Palette.Gold,Emphasized=true,TabStop=true};
+            exit=new ActionButton{Text=L.T("Exit application"),Font=bodyFont,ForeColor=Palette.Text,TabStop=true};
+            understand.Click+=(s,e)=>{var a=Acknowledged;if(a!=null)a(this,EventArgs.Empty);};
+            exit.Click+=(s,e)=>{var a=ExitRequested;if(a!=null)a(this,EventArgs.Empty);};
+            Controls.Add(understand);Controls.Add(exit);PlaceButtons();
+        }
+        internal static Rectangle IconBounds(Size size){return new Rectangle(24,20,40,40);}
+        internal static Rectangle TitleBounds(Size size){return new Rectangle(78,20,Math.Max(1,size.Width-102),40);}
+        internal static Rectangle MessageBounds(Size size){return new Rectangle(26,86,Math.Max(1,size.Width-52),Math.Max(1,size.Height-166));}
+        internal static Rectangle ErrorBounds(Size size){return new Rectangle(26,Math.Max(0,size.Height-78),Math.Max(1,size.Width-52),20);}
+        internal static Rectangle ConfirmBounds(Size size){return new Rectangle(Math.Max(1,size.Width-188),Math.Max(1,size.Height-54),164,36);}
+        internal static Rectangle ExitBounds(Size size){return new Rectangle(Math.Max(1,size.Width-360),Math.Max(1,size.Height-54),164,36);}
+        void PlaceButtons(){if(understand==null||exit==null)return;understand.Bounds=ConfirmBounds(ClientSize);exit.Bounds=ExitBounds(ClientSize);}
+        protected override void OnResize(EventArgs e){base.OnResize(e);PlaceButtons();}
+        internal void FocusExit(){exit.Focus();}
+        internal void ShowSaveError(){error=L.T("Could not save preferences.");Invalidate();}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(Parent==null?Palette.Bg:Parent.BackColor);
+            Palette.Rounded(e.Graphics,new Rectangle(0,0,Math.Max(1,Width-1),Math.Max(1,Height-1)),13,Palette.Card,Palette.Blend(Palette.Line,Palette.Gold,.32f));
+            var icon=IconBounds(ClientSize);
+            Palette.Rounded(e.Graphics,icon,9,Palette.Blend(Palette.Card,Palette.Gold,.10f),Color.Transparent);
+            UiGlyph.Draw(e.Graphics,"warn",new Rectangle(icon.X+9,icon.Y+9,22,22),Palette.Gold);
+            TextRenderer.DrawText(e.Graphics,L.T("Warning"),headingFont,TitleBounds(ClientSize),Palette.Gold,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+            using(var pen=new Pen(Palette.Line))e.Graphics.DrawLine(pen,24,74,Math.Max(24,Width-24),74);
+            TextRenderer.DrawText(e.Graphics,L.T(MessageKey),bodyFont,MessageBounds(ClientSize),Palette.Text,TextFormatFlags.Left|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.TextBoxControl);
+            if(error.Length>0)TextRenderer.DrawText(e.Graphics,error,errorFont,ErrorBounds(ClientSize),Palette.Rose,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+        }
+        protected override void Dispose(bool disposing){if(disposing){headingFont.Dispose();bodyFont.Dispose();errorFont.Dispose();}base.Dispose(disposing);}
+    }
     internal static class SilentDialog {
         // Owner remains enabled so clicking outside a prompt does not cause the Windows modal beep.
         public static Form Open(Form owner,string title,string message,Action confirmed){

@@ -38,6 +38,10 @@ namespace LoLReady {
         internal static Size FitToWorkArea(Size desired,Size work){
             return new Size(Math.Max(1,Math.Min(desired.Width,work.Width)),Math.Max(1,Math.Min(desired.Height,work.Height)));
         }
+        internal static Rectangle StartupBounds(Rectangle primaryWork,Size desired){
+            Size fitted=FitToWorkArea(desired,primaryWork.Size);
+            return new Rectangle(primaryWork.Left+(primaryWork.Width-fitted.Width)/2,primaryWork.Top+(primaryWork.Height-fitted.Height)/2,fitted.Width,fitted.Height);
+        }
         internal static void ShowPanel(Form dialog,Form owner){
             // Animate appearance only; closing remains immediate so mouse actions never lag.
             var animation=new System.Windows.Forms.Timer{Interval=15};
