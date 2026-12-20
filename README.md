@@ -1,7 +1,7 @@
 # LeagueLobbyAutomation
 
 > [!WARNING]
-> **Early development — Riot Games review requested — URL verification pending.** This experimental prototype is not ready for public use and has not been approved by Riot Games. The product review request has been initiated and ownership verification is pending. Automated lobby actions may violate Riot policies and may result in account penalties. Do not use this prototype on live accounts or redistribute it while review is outstanding. No public release has been authorized.
+> **Early development — Riot Games review pending.** This experimental prototype is not ready for public use and has not been approved by Riot Games. The product is registered and awaiting review. Automated lobby actions may violate Riot policies and may result in account penalties. Do not use this prototype on live accounts or redistribute it while review is outstanding. No public release has been authorized.
 
 **LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
 
@@ -14,7 +14,7 @@
 - Searchable champion picker with client-provided portraits.
 - English (default) and Turkish interface.
 - Native Windows folder picker, connection status and activity log.
-- Background operation while minimized; closing the window stops automation.
+- Optional Windows startup and close-to-system-tray behavior, both disabled by default. Use Exit in the tray menu to stop the app.
 
 ## Developer-only build (not a public release)
 
@@ -25,7 +25,7 @@ Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot a
 3. Run `Start.bat` to build and run local self-tests, then launch.
 4. Open the League client, select your preferences and enable only the features you intend to use.
 
-Language can be selected using **EN / TR**; restart the application to apply the setting.
+Use **Settings** to select the language (restart required), enable Windows startup, or enable close to system tray. Startup launches the executable from its current location; disable it before moving or deleting the app. Automation still starts disabled.
 From v0.3.6, the app checks for updates on startup and through **Check updates**. An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
 
 ## Local data and limitations

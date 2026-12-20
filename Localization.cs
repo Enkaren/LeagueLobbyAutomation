@@ -5,6 +5,14 @@ namespace LoLReady {
         public static bool Turkish { get; set; }
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
             {"Language","Dil"},
+            {"Settings","Ayarlar"},
+            {"Windows integration","Windows entegrasyonu"},
+            {"Start with Windows","Windows ile başlat"},
+            {"Close to system tray (keep running)","Kapatınca sistem tepsisine al (çalışmaya devam et)"},
+            {"Open dashboard","Kontrol panelini aç"},
+            {"Exit application","Uygulamadan çık"},
+            {"Still running in the system tray. Use Exit to stop the app.","Sistem tepsisinde çalışıyor. Durdurmak için Uygulamadan çık seçeneğini kullan."},
+            {"Startup setting could not be changed.","Başlangıç ayarı değiştirilemedi."},
             {"Check updates","Güncellemeleri denetle"},
             {"Update installed. Start LoLReady.exe manually.","Güncelleme kuruldu. LoLReady.exe dosyasını elle başlat."},
             {"Checking…","Kontrol ediliyor…"},
