@@ -3,18 +3,17 @@
 > [!WARNING]
 > **Erken geliştirme — Riot Games incelemesi bekleniyor.** Bu deneysel prototip genel kullanıma hazır değildir ve Riot Games onayı almamıştır. Otomatik lobi işlemleri Riot politikalarına aykırı olabilir ve hesap yaptırımlarına yol açabilir. İnceleme tamamlanana kadar canlı hesaplarda kullanmayın veya dağıtmayın. Herkese açık sürüm onaylanmamıştır.
 
-[English](README.md)
+[Main README](../README.md)
 
 Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır.
 
 - Otomatik maç kabulü, şampiyon seçimi, kilitleme ve ban seçenekleri.
 - Üçer seçim ve ban önceliği; yerel ayar kaydı.
 - Aranabilir şampiyon listesi, akıcı kaydırma ve arka planda Riot Data Dragon üzerinden yüklenen portreler (yerel istemci yedek kaynak).
-- İngilizce ve Türkçe arayüz; Ayarlar bölümünden dili anında değiştir.
 - Windows ile başlatma varsayılan olarak kapalı, kapatınca sistem tepsisine alma açıktır. Sessiz tepsi bildirimi gösterilir, simgeye tek tıklamak pencereyi açar. Tepsi menüsünden Uygulamadan çık ile tamamen kapatabilirsin. Otomasyon başlangıçta kapalı kalır.
 
 Windows ve .NET Framework 4.8 gereklidir. Uygulamayı kapatıp `Start.bat` ile derle ve başlat. Açılışta ve beş dakikada bir odak değiştirmeden kontrol yapılır. Sağ üstteki çark ile elle denetleyebilir veya yeni sürümü onaylayabilirsin. GitHub girişi yapılmış, değişiklik içermeyen main dalı gerekir. Güncelleme onayı doğrudan ana panelde gösterilir. Kaynak kod güncel ama EXE eskiyse onarım önerilir. Start.bat veya Update.bat çalıştırmadan önce sistem tepsisinden tamamen çık. Derleme, test ve EXE değiştirme hataları ayrı bildirilir; eski EXE korunur. Onay verirsen uygulama kapanır, güncellenir, derlenir ve yeniden açılır. `Update.bat` elle güncelleme için yedektir. Portreler için gerekirse Riot Data Dragon servisine yalnızca herkese açık veri ve görsel istekleri gönderilir; LCU kimlik bilgileri gönderilmez. Ayarlar `%LOCALAPPDATA%\LoLReady` klasöründedir.
 
 Bu araç Riot Games tarafından onaylanmamıştır. Otomasyon Riot politikalarına aykırı olabilir ve hesap yaptırımı riski taşır. [Riot üçüncü parti uygulama politikası](https://support.riotgames.com/tr-tr/riot/events/third-party-applications/). İstemci görsellerini yeniden dağıtmayın.
 
-Geliştirme, sınırlamalar ve güvenlik ayrıntıları için [İngilizce belgeye](README.md) bakın.
+Geliştirme, sınırlamalar ve güvenlik ayrıntıları için [İngilizce belgeye](../README.md) bakın.

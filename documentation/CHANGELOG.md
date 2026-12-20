@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 — Preview
+
+- Center modeless settings windows within the owner's monitor work area.
+- Initialize switches without replaying their animation and shorten transition duration.
+- Fix the portrait cache race that dropped images loaded before the window handle existed.
+- Redesign the title-bar gear and centered update confirmation with installed and available versions.
+- Organize source, assets, tests, scripts and documentation while retaining compatible root build/update entry points.
+- Add regression tests for portrait loading before window creation and multi-monitor dialog positioning.
+
 ## 0.4.0 — Preview
 
 - Manual update progress and confirmation shown inside the dashboard, without a separate dialog.

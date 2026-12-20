@@ -30,6 +30,21 @@ namespace LoLReady {
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            var owner=new System.Drawing.Rectangle(-1600,100,1000,700);
+            var work=new System.Drawing.Rectangle(-1920,0,1920,1040);
+            Check(DesktopIntegration.CenterWithin(owner,new System.Drawing.Size(500,300),work)==new System.Drawing.Point(-1350,300),"center on negative monitor");
+            Check(DesktopIntegration.CenterWithin(new System.Drawing.Rectangle(-50,0,100,100),new System.Drawing.Size(500,300),work)==new System.Drawing.Point(-500,0),"clamp dialog to work area");
+            string cache=Path.Combine(Path.GetTempPath(),"LoLReady-test-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(cache);
+            try{
+                using(var bitmap=new System.Drawing.Bitmap(16,16))bitmap.Save(Path.Combine(cache,"157.png"),System.Drawing.Imaging.ImageFormat.Png);
+                using(var portraitCache=new PortraitCache(cache)){
+                    portraitCache.Prefetch(new[]{157});
+                    var until=DateTime.UtcNow.AddSeconds(5);
+                    while(portraitCache.Get(157)==null&&DateTime.UtcNow<until)System.Threading.Thread.Sleep(20);
+                    Check(portraitCache.Get(157)!=null,"cached portrait published before window creation");
+                }
+            }finally{Directory.Delete(cache,true);}
             Check(GitUpdater.NeedsRebuild("0.4.0","0.3.9"),"source ahead of executable");
             Check(!GitUpdater.NeedsRebuild("0.4.0","0.4.0")&&!GitUpdater.NeedsRebuild("0.3.9","0.4.0"),"do not rebuild same or older versions");
             Check(GitUpdater.ValidPlan(new string('a',40),new string('a',40),"0.4.0","0.3.9"),"same commit repair allowed for older executable");

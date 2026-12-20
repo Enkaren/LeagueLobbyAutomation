@@ -1,9 +1,3 @@
 @echo off
-setlocal
-cd /d "%~dp0"
-call Build.bat
-if errorlevel 1 (
-  pause
-  exit /b 1
-)
-start "" "%~dp0LoLReady.exe"
+call "%~dp0scripts\start.bat" %*
+exit /b %errorlevel%
