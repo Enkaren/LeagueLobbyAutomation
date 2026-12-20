@@ -1,7 +1,7 @@
 # LeagueLobbyAutomation
 
 > [!WARNING]
-> **Early development — Riot Games review pending submission.** This experimental prototype is not ready for public use and has not been approved by Riot Games. A product review request is being prepared. Automated lobby actions may violate Riot policies and may result in account penalties. Do not use this prototype on live accounts or redistribute it while review is outstanding. No public release has been authorized.
+> **Early development — Riot Games review requested — URL verification pending.** This experimental prototype is not ready for public use and has not been approved by Riot Games. The product review request has been initiated and ownership verification is pending. Automated lobby actions may violate Riot policies and may result in account penalties. Do not use this prototype on live accounts or redistribute it while review is outstanding. No public release has been authorized.
 
 **LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
 
