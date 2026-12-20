@@ -11,7 +11,7 @@
 
 - Optional match acceptance, champion selection, lock-in and banning.
 - Three prioritized picks and bans, saved locally.
-- Searchable champion picker with client-provided portraits.
+- Searchable champion picker with local client portraits with Riot Data Dragon fallback.
 - English (default) and Turkish interface.
 - Native Windows folder picker, connection status and activity log.
 - Optional Windows startup and close-to-system-tray behavior, both disabled by default. Use Exit in the tray menu to stop the app.
@@ -25,12 +25,12 @@ Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot a
 3. Run `Start.bat` to build and run local self-tests, then launch.
 4. Open the League client, select your preferences and enable only the features you intend to use.
 
-Use **Settings** to select the language (restart required), enable Windows startup, or enable close to system tray. Startup launches the executable from its current location; disable it before moving or deleting the app. Automation still starts disabled.
+Use **Settings** to switch the language immediately, enable Windows startup, or enable close to system tray. Startup launches the executable from its current location; disable it before moving or deleting the app. Automation still starts disabled.
 From v0.3.6, the app checks for updates on startup and through **Check updates**. An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
 
 ## Local data and limitations
 
-Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
+Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. Portraits fall back to Riot's public Data Dragon HTTPS CDN when the local client cannot provide them. Only public version, champion metadata and image requests are sent to the CDN; no LCU credentials or Riot API key are sent. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
 
 Public release is blocked pending [Riot product review](RIOT-REVIEW.md). This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
 

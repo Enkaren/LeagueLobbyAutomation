@@ -8,7 +8,7 @@ if not exist "%FX%\csc.exe" (
   exit /b 1
 )
 echo Building LoL Ready...
-"%FX%\csc.exe" /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /win32icon:LoLReady.ico /out:LoLReady.new.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:"%FX%\System.Web.Extensions.dll" Engine.cs Program.cs Controls.cs WindowsSupport.cs SelfTests.cs Localization.cs GitUpdater.cs DesktopIntegration.cs
+"%FX%\csc.exe" /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /win32icon:LoLReady.ico /out:LoLReady.new.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:"%FX%\System.Web.Extensions.dll" Engine.cs Program.cs Controls.cs WindowsSupport.cs SelfTests.cs Localization.cs GitUpdater.cs DesktopIntegration.cs PortraitSource.cs
 if errorlevel 1 goto failed
 echo Running self-tests...
 start "" /wait "%~dp0LoLReady.new.exe" --self-test

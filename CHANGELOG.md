@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8 — Preview
+
+- Champion portraits retry on failure and use Riot Data Dragon as a public static-asset fallback; no local credentials are sent.
+- Time-based eased switch animations and refined dashboard and settings layouts.
+- Immediate English/Turkish switching, including activity history and tray menu.
+- Silent custom update/error dialogs and no Windows tray balloon notifications.
+
 ## 0.3.7 — Preview
 
 - General settings for language, optional Windows startup and optional close-to-tray.

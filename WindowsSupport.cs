@@ -79,6 +79,7 @@ namespace LoLReady {
         readonly Dictionary<int,Bitmap> images=new Dictionary<int,Bitmap>();
         readonly Action<Action> post;
         readonly Action changed;
+        readonly PortraitSource fallback=new PortraitSource();
         volatile Lcu client;
         volatile bool stopped;
         public PortraitCache(Action<Action> ui,Action invalidate){post=ui;changed=invalidate;var thread=new Thread(Work){IsBackground=true,Name="LoL Ready portraits"};thread.Start();}
@@ -97,9 +98,11 @@ namespace LoLReady {
                     string path=Path.Combine(folder,id+".png");byte[] raw=null;
                     if(File.Exists(path)&&new FileInfo(path).Length<=524288)raw=File.ReadAllBytes(path);
                     if(raw!=null)try{bitmap=Decode(raw);}catch{try{File.Delete(path);}catch{}}
-                    if(bitmap==null&&client!=null){
-                        raw=client.ChampionPortrait(id);bitmap=Decode(raw);
-                        try{Directory.CreateDirectory(folder);File.WriteAllBytes(path,raw);}catch{}
+                    if(bitmap==null){
+                        var current=client;
+                        if(current!=null)try{raw=current.ChampionPortrait(id);bitmap=Decode(raw);}catch{}
+                        if(bitmap==null)try{raw=fallback.Get(id);if(raw!=null)bitmap=Decode(raw);}catch{}
+                        if(bitmap!=null)try{Directory.CreateDirectory(folder);File.WriteAllBytes(path,raw);}catch{}
                     }
                 }catch{}
                 if(stopped){if(bitmap!=null)bitmap.Dispose();break;}

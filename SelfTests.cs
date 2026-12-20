@@ -30,6 +30,12 @@ namespace LoLReady {
         }
         static void Check(bool condition,string test){if(!condition)throw new Exception(test);}
         public static void Run() {
+            Check(SwitchRow.Ease(0)==0&&SwitchRow.Ease(1)==1&&SwitchRow.Ease(.5f)==.5f,"switch easing endpoints");
+            Check(SwitchRow.Ease(.1f)<.1f&&SwitchRow.Ease(.9f)>.9f,"switch ease in/out");
+            Check(PortraitSource.ValidVersion("16.24.1")&&!PortraitSource.ValidVersion("../bad"),"CDN version validation");
+            var index=new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject("{\"data\":{\"Yasuo\":{\"key\":\"157\",\"image\":{\"full\":\"Yasuo.png\"}},\"Invalid\":{\"key\":\"999\",\"image\":{\"full\":\"../bad.png\"}}}}");
+            var portraits=PortraitSource.ParseIndex(index);
+            Check(portraits.Count==1&&portraits[157]=="Yasuo.png","CDN numeric champion mapping and unsafe path rejection");
             Check(DesktopIntegration.StartupCommand(@"C:\Program Files\LoL Ready\LoLReady.exe")=="\"C:\\Program Files\\LoL Ready\\LoLReady.exe\" --startup","quoted startup path");
             Check(DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,true,false),"tray opt-in");
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,false,false),"close defaults to exit");
