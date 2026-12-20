@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.7 — Localized champion names and window restore (Preview)
+
+- Read official champion display names by standard champion ID from Data Dragon in the selected interface language and English. Cache names locally, load them in a background worker and fall back to client names when unavailable.
+- Search by localized, English or local-client name while using the same numeric ID for portraits and preferences. Migrate unambiguous legacy saved names without deleting unresolved choices; unknown IDs cannot enter automation options.
+- Preserve the selected IDs across language changes and retain legacy name fields for compatibility.
+- Skip compact-layout style changes while minimized or when the layout category is unchanged, avoid redundant title-bar refresh and taskbar visibility changes, and enable form double buffering.
+- Add deterministic checks for locale mapping, localized name parsing, Classic variant exclusion, dual-language search, and ID migration. No new LCU endpoints or engine action changes; no public binary release.
+
 ## 0.4.6 — Interface refinement (Preview)
 
 - Add German, French and Japanese, bringing the total to eleven interface languages. Arrange native-language choices in a three-column grid and update the supported-language list.

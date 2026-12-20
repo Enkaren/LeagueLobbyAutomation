@@ -8,8 +8,8 @@
 Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır. Desteklenen arayüz dillerinin güncel listesi [ana README dosyasındadır](../README.md).
 
 - Otomatik maç kabulü, şampiyon seçimi, kilitleme ve ban seçenekleri.
-- Üçer seçim ve ban önceliği; yerel ayar kaydı.
-- Aranabilir şampiyon listesi, akıcı kaydırma ve arka planda Riot Data Dragon üzerinden yüklenen portreler (önceki yama ve yerel istemci yedek kaynak). Portre sayacı ve yeniden yükleme seçeneği.
+- Üçer seçim ve ban önceliği; şampiyon ID'si üzerinden yerel ayar kaydı. Eski isim tabanlı tercihler eşleştiğinde taşınır.
+- Riot Data Dragon üzerinden resmi yerelleştirilmiş şampiyon isimleri, İngilizce ve yerel isimlerle arama, akıcı kaydırma ve arka planda Riot Data Dragon üzerinden yüklenen portreler (önceki yama ve yerel istemci yedek kaynak). Portre sayacı ve yeniden yükleme seçeneği.
 - Windows ile başlatma varsayılan olarak kapalı, kapatınca sistem tepsisine alma açıktır. Sessiz tepsi bildirimi gösterilir, simgeye tek tıklamak pencereyi açar. Tepsi menüsünden Uygulamadan çık ile tamamen kapatabilirsin. Otomasyon başlangıçta kapalı kalır.
 
 Şampiyon tercihleri standart kadroya yöneliktir. Aynı adlı League Classic varyantları standart listeye alınmaz ve eski önbellek kimlikleri düzeltilir. Classic moduna özel otomasyon desteklenmez.

@@ -49,6 +49,22 @@ namespace LoLReady {
             return roster;
         }
     }
+    internal static class ChampionPreference {
+        internal static int StoredId(string token){int id;return Int32.TryParse(token,out id)&&ChampionRoster.IsStandard(id)?id:0;}
+        internal static string Token(int[] ids,string[] names,int index){
+            if(ids!=null&&index<ids.Length&&ChampionRoster.IsStandard(ids[index]))return ids[index].ToString();
+            return names!=null&&index<names.Length?names[index]??"":"";
+        }
+        internal static int Resolve(string token,Dictionary<string,int> roster){
+            int id=StoredId(token);if(id>0)return roster.Values.Contains(id)?id:0;
+            return roster.TryGetValue(token??"",out id)&&ChampionRoster.IsStandard(id)?id:0;
+        }
+        internal static int ResolveLegacy(string token,Dictionary<string,int> roster,Dictionary<int,string> english,Dictionary<int,string> localized){
+            int id=Resolve(token,roster);if(id>0||StoredId(token)>0||String.IsNullOrWhiteSpace(token))return id;
+            var matches=english.Concat(localized).Where(x=>String.Equals(x.Value,token,StringComparison.OrdinalIgnoreCase)&&roster.Values.Contains(x.Key)).Select(x=>x.Key).Distinct().Take(2).ToArray();
+            return matches.Length==1?matches[0]:0;
+        }
+    }
     public sealed class Lcu : IClient {
         readonly int port;
         readonly string authorization;

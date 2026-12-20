@@ -10,8 +10,8 @@
 ## Features
 
 - Optional match acceptance, champion selection, lock-in and banning.
-- Three prioritized picks and bans, saved locally.
-- Searchable champion picker with smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
+- Three prioritized picks and bans, saved locally by standard champion ID. Existing name-based preferences migrate when matched unambiguously.
+- Searchable champion picker with official localized names from Riot Data Dragon, English and local-client name search, smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
 - Native Windows folder picker, connection status, local Riot ID display and activity log with full-entry hover text. Compact dashboard layout adapts to smaller desktop work areas.
 - Optional Windows startup (off by default), close-to-system-tray (on by default), silent tray notification, single-click restore. Use Exit in the tray menu to stop the app.
 
@@ -34,7 +34,7 @@ The dashboard reads the signed-in player's Riot ID from the local client using `
 Champion preferences target the standard roster. League Classic variants with duplicate names are excluded from the standard list; legacy cached IDs are repaired when loading. Classic-specific automation is not supported.
 
 
-Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. Portraits are prefetched from Riot's public Data Dragon HTTPS CDN, with the local client as a fallback. Only public version, champion metadata and image requests are sent to the CDN; no LCU credentials or Riot API key are sent. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
+Preferences, champion roster, cached official champion names, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. Portraits and language-specific champion names are fetched from Riot's public Data Dragon HTTPS CDN, with the local client or cached data as a fallback. Name files contain only public champion IDs and display names; they are downloaded on a background worker for the selected language and English. Only public version, champion metadata and image requests are sent to the CDN; no LCU credentials or Riot API key are sent. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
 
 Public release is blocked pending [Riot product review](documentation/RIOT-REVIEW.md). This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
 

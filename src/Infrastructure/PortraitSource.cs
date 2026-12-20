@@ -28,6 +28,25 @@ namespace LoLReady {
             }
             return result;
         }
+        internal static string Locale(string language){
+            switch(language){case "tr":return "tr_TR";case "es":return "es_ES";case "pt-BR":return "pt_BR";case "ko":return "ko_KR";case "vi":return "vi_VN";case "pl":return "pl_PL";case "zh-CN":return "zh_CN";case "de":return "de_DE";case "fr":return "fr_FR";case "ja":return "ja_JP";default:return "en_US";}
+        }
+        internal static Dictionary<int,string> ParseNames(object data){
+            var result=new Dictionary<int,string>();
+            foreach(var item in Json.Obj(Json.Get(data,"data")).Values){
+                int id=Json.Int(Json.Get(item,"key"));string name=Json.Str(Json.Get(item,"name"));
+                if(ChampionRoster.IsStandard(id)&&!String.IsNullOrWhiteSpace(name)&&name.Length<=100&&!name.Any(Char.IsControl))result[id]=name;
+            }
+            return result;
+        }
+        public Dictionary<int,string> GetNames(string language){
+            string locale=Locale(language);
+            foreach(string version in Versions()){
+                try{var names=ParseNames(ReadJson("/cdn/"+version+"/data/"+locale+"/champion.json",4*1024*1024));if(names.Count>0)return names;}
+                catch(FileNotFoundException){}catch(IOException){}
+            }
+            return new Dictionary<int,string>();
+        }
         static byte[] Download(string path,int limit){
             var request=(HttpWebRequest)WebRequest.Create(Host+path);
             request.ServicePoint.ConnectionLimit=8;request.AllowAutoRedirect=false;request.Timeout=6000;request.ReadWriteTimeout=6000;

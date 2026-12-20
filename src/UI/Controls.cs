@@ -203,10 +203,11 @@ namespace LoLReady {
     }
     internal static class ChampionSearch {
         public static string Canonical(string[] choices,string value){return choices.FirstOrDefault(c=>String.Equals(c,value,StringComparison.OrdinalIgnoreCase));}
-        public static string[] Find(string[] choices,string query,bool all){
+        public static string[] Find(string[] choices,string query,bool all){return Find(choices,query,all,x=>x,x=>x,x=>x);}
+        public static string[] Find(string[] choices,string query,bool all,Func<string,string> display,Func<string,string> english,Func<string,string> local){
             query=(query??"").Trim();
-            return choices.Where(x=>all||x.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0)
-                .OrderBy(x=>!x.StartsWith(query,StringComparison.OrdinalIgnoreCase)).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
+            return choices.Where(x=>all||new[]{display(x),english(x),local(x)}.Any(n=>n.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0))
+                .OrderBy(x=>!new[]{display(x),english(x),local(x)}.Any(n=>n.StartsWith(query,StringComparison.OrdinalIgnoreCase))).ThenBy(display,StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
     }
     // Popup is a non-modal overlay in the owning form, not an activating menu.
@@ -222,6 +223,13 @@ namespace LoLReady {
         Form owner;
         public event EventHandler InvalidChoice;
         public Func<string,Image> PortraitProvider {get;set;}
+        public Func<string,string> DisplayName {get;set;}
+        public Func<string,string> EnglishName {get;set;}
+        public Func<string,string> LocalName {get;set;}
+        string Display(string value){return DisplayName==null?value:DisplayName(value);}
+        string English(string value){return EnglishName==null?value:EnglishName(value);}
+        string Local(string value){return LocalName==null?value:LocalName(value);}
+        public void RefreshNames(){if(!editing){SetInput(Display(committed));if(list!=null)ShowMatches(true);}else if(list!=null)ShowMatches(false);Invalidate();}
         public Color Accent {get;set;}
         public void RefreshLanguage(){cue.Text=L.T("Search champion…");if(list!=null)ShowMatches(!editing);Invalidate();}
         public void RefreshPortrait(){Invalidate();if(list!=null&&!list.IsDisposed)list.Invalidate();}
@@ -250,14 +258,16 @@ namespace LoLReady {
         void UpdateCue(){if(cue!=null)cue.Visible=String.IsNullOrEmpty(input.Text)&&!input.Focused;}
         void SetInput(string text){internalChange=true;try{input.Text=text;input.SelectionLength=0;}finally{internalChange=false;}UpdateCue();Invalidate();}
         void Commit(string value,bool notify){
-            string old=committed;committed=value;editing=false;SetInput(value);CloseList();
+            string old=committed;committed=value;editing=false;SetInput(Display(value));CloseList();
             if(notify&&old!=committed)OnTextChanged(EventArgs.Empty);
         }
         public void SetChoices(string[] values){
             choices=(values??new string[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if(committed.Length>0&&choices.Length>0){
                 string actual=ChampionSearch.Canonical(choices,committed);
-                if(actual==null){Commit("",true);OnInvalid();}else if(actual!=committed)Commit(actual,true);
+                // Keep a previously saved unresolved choice until the roster/name cache can migrate it.
+                // Only a confirmed roster ID can enter automation options.
+                if(actual!=null&&actual!=committed)Commit(actual,true);
             }
             if(editing&&input.Focused)ShowMatches(false);
         }
@@ -270,10 +280,10 @@ namespace LoLReady {
             if(disposed||!IsHandleCreated)return;
             string query=input.Text.Trim();
             bool full=all&&!editing;
-            matches=ChampionSearch.Find(choices,query,full);
+            matches=ChampionSearch.Find(choices,query,full,Display,English,Local);
             owner=FindForm();if(owner==null||owner.IsDisposed)return;
             if(list==null){
-                list=new ChampionList{PortraitProvider=PortraitProvider,Accent=Accent};
+                list=new ChampionList{PortraitProvider=PortraitProvider,DisplayName=Display,Accent=Accent};
                 list.Chosen+=i=>{if(i<0||i>=matches.Length)return;string chosen=matches[i];selectionQueued=true;BeginInvoke((MethodInvoker)(()=>{try{if(!disposed){Commit(chosen,true);input.Focus();}}finally{selectionQueued=false;}}));};
                 owner.Controls.Add(list);owner.Deactivate+=OwnerDeactivated;owner.Resize+=OwnerResized;
                 if(!filtering){Application.AddMessageFilter(this);filtering=true;}

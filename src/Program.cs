@@ -13,6 +13,8 @@ namespace LoLReady {
     public sealed class Saved {
         public string[] Picks {get;set;}
         public string[] Bans {get;set;}
+        public int[] PickIds {get;set;}
+        public int[] BanIds {get;set;}
         public string Path {get;set;}
         public string Language {get;set;}
         public bool CloseToTray {get;set;}
@@ -45,6 +47,12 @@ namespace LoLReady {
         readonly ChampionPicker[] picks=new ChampionPicker[3],bans=new ChampionPicker[3];
         readonly Dictionary<string,int> champIds=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<int,string> champNames=new Dictionary<int,string>();
+        Dictionary<int,string> localizedNames=new Dictionary<int,string>(),englishNames=new Dictionary<int,string>();
+        readonly AutoResetEvent nameWake=new AutoResetEvent(false);
+        volatile string requestedLanguage="en";
+        readonly Dictionary<string,Dictionary<int,string>> nameMemory=new Dictionary<string,Dictionary<int,string>>();
+        int? lastLayoutWidth,lastLayoutHeight;
+        FormWindowState lastChromeState=FormWindowState.Normal;
         readonly Dictionary<string,SwitchRow> switches=new Dictionary<string,SwitchRow>();
         ChromeButton maximizeButton;
         bool titleDragging, maximizeQueued; Point dragStart, formStart;
@@ -106,10 +114,10 @@ namespace LoLReady {
         public MainForm(EventWaitHandle restoreEvent) {
             Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815;
             var work=Screen.PrimaryScreen.WorkingArea;MinimumSize=DesktopIntegration.FitToWorkArea(new Size(920,620),work.Size);Size=DesktopIntegration.FitToWorkArea(new Size(1140,815),work.Size);
-            AutoScaleMode=AutoScaleMode.None;
+            AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;
             BackColor=Bg; ForeColor=TextColor; Font=new Font("Segoe UI",10F); StartPosition=FormStartPosition.CenterScreen;
             ShowIcon=true;ShowInTaskbar=true;try{Icon=DesktopIntegration.LoadBrandIcon(32);}catch{}
-            saved=Storage.Load(Storage.FileName);L.Language=saved.Language;
+            saved=Storage.Load(Storage.FileName);L.Language=saved.Language;requestedLanguage=L.Language;
             var outer=new TableLayoutPanel {Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(24,9,24,15),ColumnCount=1,RowCount=3};
             outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             outer.RowStyles.Add(new RowStyle(SizeType.Absolute,76));
@@ -144,7 +152,7 @@ namespace LoLReady {
             foreach(Control c in new Control[]{chrome,mark,title}){c.MouseDown+=TitleDown;c.MouseMove+=TitleMove;c.MouseUp+=TitleUp;c.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)QueueMaximize();};}
             chrome.Controls.Add(title);chrome.Controls.Add(mark);chrome.Controls.Add(updateButton);chrome.Controls.Add(minimizeButton);chrome.Controls.Add(maximizeButton);chrome.Controls.Add(closeButton);
             chrome.Dock=DockStyle.Fill;chrome.Margin=Padding.Empty;windowLayout.Controls.Add(chrome,0,0);
-            Resize+=(s,e)=>{maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();PositionUpdatePanel();};
+            Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized)return;if(lastChromeState!=WindowState){lastChromeState=WindowState;maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();}PositionUpdatePanel();};
 
             var setup=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,10)};
             setup.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,322));setup.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -178,8 +186,8 @@ namespace LoLReady {
             prefHeader.Controls.Add(retryPortraits,2,0);preferences.Controls.Add(prefHeader,0,0);
             var columns=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            columns.Controls.Add(PrefColumn("PICK",picks,saved.Picks,Palette.Gold),0,0);
-            columns.Controls.Add(PrefColumn("BAN",bans,saved.Bans,Palette.Rose),1,0);
+            columns.Controls.Add(PrefColumn("PICK",picks,saved.Picks,saved.PickIds,Palette.Gold),0,0);
+            columns.Controls.Add(PrefColumn("BAN",bans,saved.Bans,saved.BanIds,Palette.Rose),1,0);
             preferences.Controls.Add(columns,0,1);
             saveLabel=LabelOf(L.T("Search and choose champions. Preferences are saved automatically."),Muted,9,false);saveLabel.Dock=DockStyle.Fill;preferences.Controls.Add(saveLabel,0,2);
             right.Controls.Add(preferences,0,0);
@@ -221,7 +229,10 @@ namespace LoLReady {
             emptyLog.BringToFront();history.Controls.Add(logBody,0,1);right.Controls.Add(history,0,1);
             logs.MouseMove+=(s,e)=>{int index=logs.IndexFromPoint(e.Location);if(index==logHoverIndex)return;logHoverIndex=index;logTip.SetToolTip(logs,index>=0&&index<logs.Items.Count?logs.Items[index].ToString():null);};
             logs.MouseLeave+=(s,e)=>{logHoverIndex=-1;logTip.SetToolTip(logs,null);};
-            Action adapt=()=>{bool compact=ClientSize.Height<755;left.RowStyles[0].Height=compact?266:306;right.RowStyles[0].Height=compact?294:342;setup.ColumnStyles[0].Width=ClientSize.Width<1030?285:322;};
+            Action adapt=()=>{if(WindowState==FormWindowState.Minimized)return;int h=ClientSize.Height<755?266:306,w=ClientSize.Width<1030?285:322;
+                if(lastLayoutHeight!=h){lastLayoutHeight=h;left.RowStyles[0].Height=h;right.RowStyles[0].Height=h==266?294:342;}
+                if(lastLayoutWidth!=w){lastLayoutWidth=w;setup.ColumnStyles[0].Width=w;}
+            };
             Resize+=(s,e)=>adapt();adapt();
 
             var footer=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0,6,0,0)};
@@ -236,7 +247,7 @@ namespace LoLReady {
             portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible&&WindowState!=FormWindowState.Minimized)RefreshPortraits(false);if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
-            Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();new Thread(IdentityWork){IsBackground=true,Name="Local identity"}.Start();CheckUpdates(false);updateTimer.Start();};
+            Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();new Thread(IdentityWork){IsBackground=true,Name="Local identity"}.Start();new Thread(NameWork){IsBackground=true,Name="Champion names"}.Start();nameWake.Set();CheckUpdates(false);updateTimer.Start();};
             updateTimer.Tick+=(s,e)=>CheckUpdates(false);
             SetupTray();
             restoreTimer.Interval=250;restoreTimer.Tick+=(s,e)=>{if(restoreEvent.WaitOne(0))RestoreWindow();};restoreTimer.Start();
@@ -370,12 +381,12 @@ namespace LoLReady {
             accountLabel.ForeColor=connectedNow&&riotId.Length>0?Green:Muted;
         }
         void ApplyLanguage(string language){
-            CloseUpdatePanel();L.Language=language;saved.Language=L.Language;
+            CloseUpdatePanel();L.Language=language;saved.Language=L.Language;requestedLanguage=L.Language;localizedNames=new Dictionary<int,string>();nameWake.Set();
             SuspendLayout();
             try{
                 foreach(var pair in localized)pair.Key.Text=L.T(pair.Value);
                 foreach(var row in switches.Values){var keys=(string[])row.Tag;row.Text=L.T(keys[0]);row.Subtitle=L.T(keys[1]);row.AccessibleName=row.Text;row.Invalidate();}
-                for(int i=0;i<3;i++){picks[i].AccessibleName=L.T("PICK")+" "+(i+1);bans[i].AccessibleName=L.T("BAN")+" "+(i+1);picks[i].RefreshLanguage();bans[i].RefreshLanguage();}
+                for(int i=0;i<3;i++){picks[i].AccessibleName=L.T("PICK")+" "+(i+1);bans[i].AccessibleName=L.T("BAN")+" "+(i+1);picks[i].RefreshLanguage();bans[i].RefreshLanguage();picks[i].RefreshNames();bans[i].RefreshNames();}
                 foreach(var control in Controls.Cast<Control>().SelectMany(Descendants).OfType<ChromeButton>())if(control.Tag is string)control.AccessibleName=L.T((string)control.Tag);
                 RefreshStatus();RefreshToggle();SetSave(saveKey);SetUpdate(updateKey);RefreshPortraits();RefreshLogState();logs.Invalidate();
                 trayMenu.Items[0].Text=L.T("Open dashboard");trayMenu.Items[1].Text=L.T("Stop all");trayMenu.Items[3].Text=L.T("Exit application");
@@ -388,7 +399,7 @@ namespace LoLReady {
             switches[key]=b;b.Click+=(s,e)=>{if(!b.Enabled)return;toggles[key]=!toggles[key];if(!toggles["pick"])toggles["lock"]=false;RefreshToggle();RefreshOptions();Log(title+": "+(toggles[key]?"On":"Off"));if(key=="ban"&&toggles[key]){var ids=Resolve(bans);Log("Ban preferences: "+(ids.Length==0?"not recognized yet":String.Join(", ",ids.Select(ChampName))));}};
             container.Controls.Add(b,0,row);
         }
-        TableLayoutPanel PrefColumn(string title,ChampionPicker[] boxes,string[] values,Color accent) {
+        TableLayoutPanel PrefColumn(string title,ChampionPicker[] boxes,string[] values,int[] ids,Color accent) {
             var grid=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=4,ColumnCount=1,Margin=new Padding(3,0,8,0)};
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
             for(int i=0;i<3;i++)grid.RowStyles.Add(new RowStyle(SizeType.Percent,100f/3));
@@ -397,8 +408,8 @@ namespace LoLReady {
                 var row=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,3,0,3)};
                 row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,24));row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
                 row.Controls.Add(LabelOf((i+1).ToString(),accent,10,true),0,0);
-                var box=new ChampionPicker{Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2),AccessibleName=L.T(title)+" "+(i+1),Accent=accent,PortraitProvider=GetPortrait};
-                box.Text=values!=null&&i<values.Length?values[i]??"":"";
+                var box=new ChampionPicker{Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2),AccessibleName=L.T(title)+" "+(i+1),Accent=accent,PortraitProvider=GetPortrait,DisplayName=DisplayChampion,EnglishName=EnglishChampion,LocalName=LocalChampion};
+                box.Text=ChampionPreference.Token(ids,values,i);
                 box.TextChanged+=(s,e)=>{if(loading)return;selectionWarning=false;RefreshOptions();saveTimer.Stop();saveTimer.Start();saveLabel.ForeColor=Muted;SetSave("Saving…");};
                 box.InvalidChoice+=(s,e)=>{selectionWarning=true;RefreshOptions();saveTimer.Stop();saveTimer.Start();saveLabel.ForeColor=Color.FromArgb(255,191,123);SetSave("Please choose a valid champion from the list.");};
                 boxes[i]=box;row.Controls.Add(box,1,0);grid.Controls.Add(row,0,i+1);
@@ -415,14 +426,14 @@ namespace LoLReady {
             foreach(var kv in switches){kv.Value.Active=toggles[kv.Key];kv.Value.Invalidate();}
             switches["lock"].Enabled=toggles["pick"];int n=toggles.Count(kv=>kv.Value);activeCount.Text=n+L.T(" / 4 active");activeCount.ForeColor=n>0?Green:Muted;activeChip.Accent=n>0?Green:Color.Empty;haltButton.Emphasized=n>0;haltButton.ForeColor=n>0?Palette.Rose:Muted;haltButton.Invalidate();
         }
-        int[] Resolve(ChampionPicker[] boxes){return boxes.Select(b=>{int id;string t=b.Text.Trim();return champIds.TryGetValue(t,out id)?id:0;}).Where(i=>i>0).Distinct().Take(3).ToArray();}
+        int[] Resolve(ChampionPicker[] boxes){return boxes.Select(b=>ChampionPreference.Resolve(b.Text,champIds)).Where(i=>i>0).Distinct().Take(3).ToArray();}
         void RefreshOptions(){
             if(loading)return;
             var next=new Options{Accept=toggles["accept"],Pick=toggles["pick"],Lock=toggles["lock"],Ban=toggles["ban"],Picks=Resolve(picks),Bans=Resolve(bans),Path=saved.Path??""};
             lock(gate)options=next;
         }
         void Persist(){
-            try{saved.Picks=picks.Select(b=>b.Text.Trim()).ToArray();saved.Bans=bans.Select(b=>b.Text.Trim()).ToArray();Storage.Save(Storage.FileName,saved);if(!closing&&!selectionWarning){saveLabel.ForeColor=Green;SetSave("Preferences saved.");}}
+            try{saved.PickIds=picks.Select(b=>ChampionPreference.StoredId(b.Text)).ToArray();saved.BanIds=bans.Select(b=>ChampionPreference.StoredId(b.Text)).ToArray();saved.Picks=picks.Select(b=>LocalChampion(b.Text)).ToArray();saved.Bans=bans.Select(b=>LocalChampion(b.Text)).ToArray();Storage.Save(Storage.FileName,saved);if(!closing&&!selectionWarning){saveLabel.ForeColor=Green;SetSave("Preferences saved.");}}
             catch(Exception){if(!closing){saveLabel.ForeColor=Color.FromArgb(255,191,123);SetSave("Could not save preferences."); }}
         }
         void DisableAll(){foreach(var k in toggles.Keys.ToArray())toggles[k]=false;RefreshToggle();RefreshOptions();Log("Automation stopped.");}
@@ -437,7 +448,7 @@ namespace LoLReady {
         }
         void RestoreWindow(){
             if(closing)return;
-            if(toast!=null&&!toast.IsDisposed)toast.Close();ShowInTaskbar=true;Show();
+            if(toast!=null&&!toast.IsDisposed)toast.Close();if(!ShowInTaskbar)ShowInTaskbar=true;if(!Visible)Show();
             if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
             Activate();
         }
@@ -540,7 +551,45 @@ namespace LoLReady {
         void Status(bool connected,string status,string p){UI(()=>{connectedNow=connected;statusKey=status;phaseKey=connected?Engine.PhaseName(p):"Disconnected";RefreshStatus();});}
         bool EnabledNow(string key){lock(gate){if(stop.WaitOne(0))return false;return key=="accept"?options.Accept:key=="pick"?options.Pick:key=="lock"?options.Lock:options.Ban;}}
         string ChampName(int id){lock(gate){string n;return champNames.TryGetValue(id,out n)?n:id.ToString();}}
-        Image GetPortrait(string name){int id;return portraits!=null&&champIds.TryGetValue(name,out id)?portraits.Get(id):null;}
+        Image GetPortrait(string token){int id=ChampionPreference.Resolve(token,champIds);return portraits!=null&&id>0?portraits.Get(id):null;}
+        string LocalChampion(string token){int id=ChampionPreference.StoredId(token);string name;if(id>0){lock(gate){if(champNames.TryGetValue(id,out name))return name;}if(englishNames.TryGetValue(id,out name))return name;}return token;}
+        string EnglishChampion(string token){string name;return englishNames.TryGetValue(ChampionPreference.StoredId(token),out name)?name:LocalChampion(token);}
+        string DisplayChampion(string token){string name;return localizedNames.TryGetValue(ChampionPreference.StoredId(token),out name)?name:L.Language=="en"?EnglishChampion(token):LocalChampion(token);}
+        void ApplyNameMaps(string language,Dictionary<int,string> english,Dictionary<int,string> names){
+            UI(()=>{if(L.Language!=language)return;englishNames=english;localizedNames=names;
+                bool migrated=false;loading=true;
+                try{foreach(var box in picks.Concat(bans)){
+                    if(ChampionPreference.StoredId(box.Text)==0){int id=ChampionPreference.ResolveLegacy(box.Text,champIds,english,names);if(id>0){box.Text=id.ToString();migrated=true;}}
+                    box.RefreshNames();
+                }}finally{loading=false;}
+                if(migrated){RefreshOptions();saveTimer.Stop();saveTimer.Start();}
+            });
+        }
+        Dictionary<int,string> ReadNameCache(string language){
+            Dictionary<int,string> names;if(nameMemory.TryGetValue(language,out names))return names;
+            try{string file=System.IO.Path.Combine(Storage.Folder,"names-"+PortraitSource.Locale(language)+".json");if(File.Exists(file)&&new FileInfo(file).Length<131072){
+                var raw=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(File.ReadAllText(file));
+                if(raw!=null)return raw.Where(x=>ChampionPreference.StoredId(x.Key)>0&&!String.IsNullOrWhiteSpace(x.Value)&&x.Value.Length<=100&&!x.Value.Any(Char.IsControl)).GroupBy(x=>ChampionPreference.StoredId(x.Key)).ToDictionary(x=>x.Key,x=>x.First().Value);
+            }}catch{}
+            return new Dictionary<int,string>();
+        }
+        Dictionary<int,string> FetchNames(PortraitSource source,string language,Dictionary<int,string> fallback){
+            Dictionary<int,string> names;if(nameMemory.TryGetValue(language,out names))return names;
+            try{names=source.GetNames(language);if(names.Count>0){nameMemory[language]=names;try{Directory.CreateDirectory(Storage.Folder);File.WriteAllText(System.IO.Path.Combine(Storage.Folder,"names-"+PortraitSource.Locale(language)+".json"),new JavaScriptSerializer().Serialize(names.ToDictionary(x=>x.Key.ToString(),x=>x.Value)));}catch{}return names;}}catch{}
+            return fallback;
+        }
+        void NameWork(){
+            var source=new PortraitSource();var waits=new WaitHandle[]{stop,nameWake};
+            while(WaitHandle.WaitAny(waits)==1){
+                string language=requestedLanguage;var english=ReadNameCache("en");var names=language=="en"?english:ReadNameCache(language);
+                ApplyNameMaps(language,english,names);
+                if(stop.WaitOne(0))return;
+                english=FetchNames(source,"en",english);
+                if(requestedLanguage!=language)continue;
+                names=language=="en"?english:FetchNames(source,language,names);
+                ApplyNameMaps(language,english,names);
+            }
+        }
         void RefreshPortraits(){RefreshPortraits(true);}
         void RefreshPortraits(bool force){
             if(portraits==null||portraitStatus==null)return;
@@ -554,10 +603,15 @@ namespace LoLReady {
             retryPortraits.Visible=total>0&&count<total;
         }
         void ApplyRoster(Dictionary<string,int> roster){
-            loading=true;champIds.Clear();foreach(var kv in roster)if(ChampionRoster.IsStandard(kv.Value)&&!String.IsNullOrWhiteSpace(kv.Key))champIds[kv.Key]=kv.Value;
+            loading=true;
+            foreach(var box in picks.Concat(bans)){int id=ChampionPreference.Resolve(box.Text,champIds);if(id>0)box.Text=id.ToString();}
+            champIds.Clear();foreach(var kv in roster)if(ChampionRoster.IsStandard(kv.Value)&&!String.IsNullOrWhiteSpace(kv.Key))champIds[kv.Key]=kv.Value;
             lock(gate){champNames.Clear();foreach(var kv in champIds)champNames[kv.Value]=kv.Key;}
-            var names=champIds.Keys.OrderBy(x=>x,StringComparer.CurrentCultureIgnoreCase).ToArray();
-            foreach(var box in picks.Concat(bans))box.SetChoices(names);
+            var tokens=champIds.Values.Distinct().Select(id=>id.ToString()).ToArray();
+            foreach(var box in picks.Concat(bans)){
+                int id=ChampionPreference.ResolveLegacy(box.Text,champIds,englishNames,localizedNames);if(id>0)box.Text=id.ToString();
+                box.SetChoices(tokens);box.RefreshNames();
+            }
             loading=false;RefreshOptions();RefreshPortraits();if(portraits!=null)portraits.Prefetch(champIds.Values);
         }
         void LoadCachedRoster(){
