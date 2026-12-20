@@ -5,7 +5,7 @@
 
 [Main README](../README.md)
 
-Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır.
+Windows için deneysel, C# ile yazılmış yerel LoL lobi aracı. Ekran makrosu yerine yerel LCU arayüzü kullanır. Desteklenen arayüz dillerinin güncel listesi [ana README dosyasındadır](../README.md).
 
 - Otomatik maç kabulü, şampiyon seçimi, kilitleme ve ban seçenekleri.
 - Üçer seçim ve ban önceliği; yerel ayar kaydı.
