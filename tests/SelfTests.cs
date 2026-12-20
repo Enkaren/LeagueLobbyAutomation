@@ -167,6 +167,9 @@ namespace LoLReady {
             Check(!new Saved().HideRiotId,"Riot ID shown by default");
             Check(MainForm.AccountHeaderText(true,true,"Example#TR1")==L.T("Riot ID hidden")&&MainForm.AccountHeaderText(false,true,"Example#TR1")=="Example#TR1","privacy masks account identity");
             Check(MainForm.AccountHeaderText(true,false,"Example#TR1")==L.T("Riot ID hidden"),"privacy masks stale disconnected identity");
+            Check(MainForm.AccountHeaderText(false,false,"Example#TR1")==L.T("No account connected"),"disconnected header avoids stale Riot ID");
+            Check(MainForm.AccountHeaderText(false,true,"")==L.T("Account identity unavailable"),"connected header indicates identity is unavailable");
+            Check(MainForm.AccountHeaderText(true,true,"")==L.T("Riot ID hidden"),"privacy remains visible while identity is unavailable");
             Check(Storage.RequiresRiskWarning(new Saved()),"first launch requires risk acknowledgement");
             Check(Storage.RequiresRiskWarning(new Saved{RiskWarningAcknowledged=true}),"clipped legacy warning shown once more");
             var warningSize=new System.Drawing.Size(544,238);
