@@ -23,7 +23,7 @@ Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot a
 4. Open the League client, select your preferences and enable only the features you intend to use.
 
 Language can be selected using **EN / TR**; restart the application to apply the setting.
-From v0.3.6, the app checks for updates on startup and through **Check updates**. An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater. See [roadmap](ROADMAP.md).
+From v0.3.6, the app checks for updates on startup and through **Check updates**. An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
 
 ## Local data and limitations
 
