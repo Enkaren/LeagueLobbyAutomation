@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6 — Preview
+
+- In-app update checks and confirmed Git-based updates with build/tests and relaunch.
+- English/Turkish update messages; no embedded GitHub credentials.
+- Roadmap and Riot public-release review gate.
+
 ## 0.3.5 — Preview
 
 - English default UI and persisted Turkish language preference (restart required).

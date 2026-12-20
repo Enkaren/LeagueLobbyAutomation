@@ -23,13 +23,13 @@ Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot a
 4. Open the League client, select your preferences and enable only the features you intend to use.
 
 Language can be selected using **EN / TR**; restart the application to apply the setting.
-Run `Update.bat` from a Git checkout with the app closed to fetch and build changes. This is not an unattended updater.
+From v0.3.6, the app checks for updates on startup and through **Check updates**. An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater. See [roadmap](ROADMAP.md).
 
 ## Local data and limitations
 
 Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
 
-This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
+Public release is blocked pending [Riot product review](RIOT-REVIEW.md). This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.
 
 ## Riot Games notice
 
