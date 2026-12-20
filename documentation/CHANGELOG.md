@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — Dashboard redesign (Preview)
+
+- Show the active count beside Automation and keep the account and game phase visible only while connected.
+- Add an app session clock, color-coded counters and a quieter empty activity log.
+- Refresh the dark palette, champion portraits, pick and ban headings, and active switch indicators.
+- Explain the lock-in prerequisite in all supported languages. Disable actions when there is nothing to stop, copy or clear.
+
 ## 0.4.13 — Riot ID privacy setting (Preview)
 
 - Add a localized Privacy section with an instant, persistent Hide Riot ID switch. Hide the dashboard account name and stop local identity polling while enabled; discard stale identity responses after a visibility change.
