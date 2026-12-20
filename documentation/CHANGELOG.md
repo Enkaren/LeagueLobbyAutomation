@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.12 — Warning layout and primary-monitor startup (Preview)
+
+- Paint the risk notice icon, heading and body directly into one card with explicit, non-overlapping bounds. A corrected notice is shown once to users who acknowledged the visually clipped v0.4.11 notice.
+- Explicitly center new application windows in the primary monitor working area rather than WinForms choosing the active display. Tray restoration keeps the existing window location.
+- Add rendered heading/icon checks, notice geometry and primary-monitor position regression tests. No public release or automation engine changes.
+
 ## 0.4.11 — First-launch risk notice (Preview)
 
 - Display a centered, localized warning about Riot endorsement and account penalties before starting the client automation worker. Users can acknowledge the warning or exit.

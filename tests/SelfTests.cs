@@ -66,6 +66,28 @@ namespace LoLReady {
                 Check(File.ReadAllText(current)=="new"&&File.ReadAllText(backup)=="old","atomic release replacement with backup");
             }finally{Directory.Delete(temp,true);}
         }
+        static int CountGoldPixels(System.Drawing.Bitmap bitmap,System.Drawing.Rectangle area){
+            int count=0;
+            for(int y=area.Top;y<area.Bottom;y++)for(int x=area.Left;x<area.Right;x++){
+                var pixel=bitmap.GetPixel(x,y);
+                if(pixel.R>145&&pixel.G>105&&pixel.B<160&&pixel.R>pixel.G&&pixel.G>pixel.B)count++;
+            }
+            return count;
+        }
+        static void WarningPaintTest(){
+            string oldLanguage=L.Language;
+            try{
+                foreach(string language in new[]{"en","tr"}){
+                    L.Language=language;
+                    using(var card=new StartupWarningCard())
+                    using(var bitmap=new System.Drawing.Bitmap(card.Width,card.Height)){
+                        card.DrawToBitmap(bitmap,new System.Drawing.Rectangle(0,0,card.Width,card.Height));
+                        Check(CountGoldPixels(bitmap,StartupWarningCard.IconBounds(card.Size))>12,"warning icon paints");
+                        Check(CountGoldPixels(bitmap,StartupWarningCard.TitleBounds(card.Size))>12,"warning heading paints in "+language);
+                    }
+                }
+            }finally{L.Language=oldLanguage;}
+        }
         public static void Run() {
             var identityClient=new IdentityFixture();
             Check(ClientIdentity.Read(identityClient)=="Example#TR1"&&identityClient.Calls==1,"single read-only identity request");
@@ -141,7 +163,14 @@ namespace LoLReady {
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,true,true),"explicit exit and update bypass tray");
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.WindowsShutDown,true,false),"Windows shutdown bypasses tray");
             Check(new Saved().CloseToTray,"tray enabled by default");
-            Check(!new Saved().RiskWarningAcknowledged,"first launch requires risk acknowledgement");
+            WarningPaintTest();
+            Check(Storage.RequiresRiskWarning(new Saved()),"first launch requires risk acknowledgement");
+            Check(Storage.RequiresRiskWarning(new Saved{RiskWarningAcknowledged=true}),"clipped legacy warning shown once more");
+            var warningSize=new System.Drawing.Size(544,238);
+            var iconBounds=StartupWarningCard.IconBounds(warningSize);var titleBounds=StartupWarningCard.TitleBounds(warningSize);
+            var messageBounds=StartupWarningCard.MessageBounds(warningSize);var noticeErrorBounds=StartupWarningCard.ErrorBounds(warningSize);
+            Check(iconBounds.Right<titleBounds.Left&&titleBounds.Bottom<messageBounds.Top&&messageBounds.Bottom<=noticeErrorBounds.Top,"warning title and icon are not clipped or overlapped");
+            Check(noticeErrorBounds.Bottom<=StartupWarningCard.ConfirmBounds(warningSize).Top&&StartupWarningCard.ExitBounds(warningSize).Right<StartupWarningCard.ConfirmBounds(warningSize).Left,"warning text and actions do not overlap");
             Check(ChampionList.MaxScroll(10,338)==84,"scroll extent");
             Check(ChampionList.ClampScroll(-17,10,338)==0&&ChampionList.ClampScroll(999,10,338)==84,"scroll clamp");
             Check(ChampionList.MaxScroll(2,338)==0,"no scrollbar for short list");
@@ -157,6 +186,8 @@ namespace LoLReady {
             L.Turkish=false;
             Check(DesktopIntegration.FitToWorkArea(new System.Drawing.Size(1140,815),new System.Drawing.Size(1024,700))==new System.Drawing.Size(1024,700),"fit dashboard to scaled work area");
             Check(DesktopIntegration.FitToWorkArea(new System.Drawing.Size(1140,815),new System.Drawing.Size(1920,1040))==new System.Drawing.Size(1140,815),"keep default size on large work area");
+            Check(DesktopIntegration.StartupBounds(new System.Drawing.Rectangle(0,0,1920,1040),new System.Drawing.Size(1140,815))==new System.Drawing.Rectangle(390,112,1140,815),"center startup on primary monitor");
+            Check(DesktopIntegration.StartupBounds(new System.Drawing.Rectangle(42,25,1024,700),new System.Drawing.Size(1140,815))==new System.Drawing.Rectangle(42,25,1024,700),"fit startup within offset primary working area");
             Check(DesktopIntegration.TaskbarWindowStyle(0x10000000)==0x100A0000,"taskbar minimize and system menu preserve borderless style");
             Check(DesktopIntegration.TaskbarWindowStyle(0x100A0000)==0x100A0000,"taskbar style is idempotent");
             Check(L.Languages.Length==11&&L.Languages.Select(x=>x.Key).Distinct().Count()==11,"eleven distinct language choices");
@@ -242,11 +273,11 @@ namespace LoLReady {
                 var s=Storage.Load(file);Check(s.Picks[1]=="Yone"&&s.Bans[0]=="Zed","preferences persistence");
                 s.Picks[0]="Ahri";Storage.Save(file,s);Check(Storage.Load(file).Picks[0]=="Ahri","preferences replacement");
                 Check(!Storage.Load(file).RiskWarningAcknowledged,"unacknowledged preference remains pending");
-                Check(Storage.AcknowledgeRisk(file,s)&&Storage.Load(file).RiskWarningAcknowledged&&Storage.Load(file).Picks[0]=="Ahri","risk acknowledgement persists without losing preferences");
+                Check(Storage.AcknowledgeRisk(file,s)&&!Storage.RequiresRiskWarning(Storage.Load(file))&&Storage.Load(file).Picks[0]=="Ahri","risk acknowledgement persists without losing preferences");
                 string legacy=Path.Combine(dir,"legacy.json");File.WriteAllText(legacy,"{}");
                 Check(!Storage.Load(legacy).RiskWarningAcknowledged,"existing users see warning once");
                 var unacknowledged=new Saved();
-                Check(!Storage.AcknowledgeRisk(Path.Combine(file,"invalid.json"),unacknowledged)&&!unacknowledged.RiskWarningAcknowledged,"failed write does not mark risk acknowledged");
+                Check(!Storage.AcknowledgeRisk(Path.Combine(file,"invalid.json"),unacknowledged)&&Storage.RequiresRiskWarning(unacknowledged),"failed write does not mark risk acknowledged");
             }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
         }
     }
