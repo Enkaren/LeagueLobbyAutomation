@@ -210,12 +210,65 @@ namespace LoLReady {
                 .OrderBy(x=>!new[]{display(x),english(x),local(x)}.Any(n=>n.StartsWith(query,StringComparison.OrdinalIgnoreCase))).ThenBy(display,StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
     }
+    // Compact, font-independent actions integrated into a champion preference field.
+    internal sealed class PickerIconButton : Button {
+        readonly bool clear;
+        readonly Timer animation=new Timer{Interval=15};
+        readonly Stopwatch clock=new Stopwatch();
+        bool hover,down,expanded;
+        float hoverAmount,openAmount,fromHover,fromOpen;
+        public Color Accent=Palette.Gold;
+        internal bool IsClear{get{return clear;}}
+        internal bool Expanded{get{return expanded;}set{if(expanded==value)return;expanded=value;Animate();}}
+        public PickerIconButton(bool isClear){
+            clear=isClear;
+            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+            FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Palette.Input;Cursor=Cursors.Hand;TabStop=true;
+            animation.Tick+=(s,e)=>{
+                float t=Math.Min(1,(float)clock.Elapsed.TotalMilliseconds/115f),ease=SwitchRow.Ease(t);
+                hoverAmount=fromHover+((hover?1f:0f)-fromHover)*ease;
+                openAmount=fromOpen+((expanded?1f:0f)-fromOpen)*ease;
+                Invalidate();if(t>=1)animation.Stop();
+            };
+        }
+        void Animate(){
+            if(!IsHandleCreated||!Visible){hoverAmount=hover?1:0;openAmount=expanded?1:0;animation.Stop();Invalidate();return;}
+            fromHover=hoverAmount;fromOpen=openAmount;clock.Restart();animation.Start();Invalidate();
+        }
+        protected override void OnMouseEnter(EventArgs e){hover=true;Animate();base.OnMouseEnter(e);}
+        protected override void OnMouseLeave(EventArgs e){hover=false;down=false;Animate();base.OnMouseLeave(e);}
+        protected override void OnMouseDown(MouseEventArgs e){if(e.Button==MouseButtons.Left){down=true;Invalidate();}base.OnMouseDown(e);}
+        protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
+        protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}
+        protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
+        protected override void OnVisibleChanged(EventArgs e){if(!Visible){hover=down=false;hoverAmount=0;openAmount=expanded?1:0;animation.Stop();}base.OnVisibleChanged(e);}
+        protected override void OnPaint(PaintEventArgs e){
+            e.Graphics.Clear(Palette.Input);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            Color accent=clear?Palette.Rose:Accent;
+            float emphasis=Math.Max(hoverAmount,clear?0:openAmount*.65f);
+            if(down)emphasis=1;
+            var surface=new Rectangle(2,2,Math.Max(1,Width-4),Math.Max(1,Height-4));
+            bool focus=Focused&&ShowFocusCues;
+            if(emphasis>.01f||focus)Palette.Rounded(e.Graphics,surface,7,Palette.Blend(Palette.Input,accent,.11f*emphasis),focus?Palette.Blend(Palette.Line,accent,.75f):Color.Transparent);
+            Color glyph=Enabled?Palette.Blend(Palette.Muted,accent,Math.Max(down?1:0,Math.Max(hoverAmount,clear?0:openAmount))):Palette.Line;
+            var state=e.Graphics.Save();e.Graphics.TranslateTransform(Width/2f,Height/2f);
+            using(var pen=new Pen(glyph,1.8f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
+                if(clear){e.Graphics.DrawLine(pen,-4.5f,-4.5f,4.5f,4.5f);e.Graphics.DrawLine(pen,4.5f,-4.5f,-4.5f,4.5f);}
+                else{
+                    e.Graphics.RotateTransform(180f*openAmount);
+                    e.Graphics.DrawLines(pen,new[]{new PointF(-5,-2.5f),new PointF(0,2.5f),new PointF(5,-2.5f)});
+                }
+            }
+            e.Graphics.Restore(state);
+        }
+        protected override void Dispose(bool disposing){if(disposing){animation.Stop();animation.Dispose();}base.Dispose(disposing);}
+    }
     // Only explicit list choices (or the dedicated clear button) modify the stored token.
     // Search text exists only while the picker is open.
     internal sealed class ChampionPicker : UserControl, IMessageFilter {
         readonly TextBox input;
         readonly Label summary;
-        readonly ActionButton arrow,clear;
+        readonly PickerIconButton arrow,clear;
         readonly ToolTip tip=new ToolTip();
         [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wParam,string lParam);
@@ -235,7 +288,8 @@ namespace LoLReady {
         string English(string value){return EnglishName==null?value:EnglishName(value);}
         string Local(string value){return LocalName==null?value:LocalName(value);}
         public void RefreshNames(){RefreshSummary();if(editing&&list!=null)ShowMatches();Invalidate();}
-        public Color Accent {get;set;}
+        Color accent=Palette.Gold;
+        public Color Accent {get{return accent;}set{accent=value;if(arrow!=null){arrow.Accent=value;arrow.Invalidate();}Invalidate();}}
         public void RefreshLanguage(){
             RefreshSummary();input.AccessibleName=L.T("Search champion…");UpdateSearchHint();
             arrow.AccessibleName=L.T("Search champion…");clear.AccessibleName=L.T("Clear");
@@ -248,8 +302,8 @@ namespace LoLReady {
             SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
             BackColor=Palette.Card;Height=48;MinimumSize=new Size(100,42);Accent=Palette.Gold;TabStop=false;Cursor=Cursors.Hand;
             input=new TextBox{BorderStyle=BorderStyle.None,BackColor=Palette.Input,ForeColor=Palette.Text,Font=new Font("Segoe UI",10.5F),Visible=false,TabStop=false};
-            arrow=new ActionButton{Text="▾",BackColor=Palette.Input,Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=true};
-            clear=new ActionButton{Text="×",BackColor=Palette.Input,Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=true,Visible=false};
+            arrow=new PickerIconButton(false){Accent=Accent};
+            clear=new PickerIconButton(true){Visible=false};
             summary=new Label{BackColor=Palette.Input,ForeColor=Palette.Text,Font=input.Font,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,UseMnemonic=false,Cursor=Cursors.Hand};
             Controls.Add(input);Controls.Add(arrow);Controls.Add(clear);Controls.Add(summary);
             summary.Click+=(s,e)=>BeginSearch();
@@ -284,14 +338,14 @@ namespace LoLReady {
         internal void BeginSearch(){
             if(disposed||editing)return;
             editing=true;editGeneration++;SetQuery("");summary.Visible=false;clear.Visible=false;
-            input.Visible=true;input.TabStop=true;arrow.Text="▴";arrow.Emphasized=true;Place();
+            input.Visible=true;input.TabStop=true;arrow.Expanded=true;Place();
             input.Focus();ShowMatches();Invalidate();
         }
         void FinishSearch(){
             editing=false;editGeneration++;CloseList();
             if(input.Focused&&arrow.CanFocus)arrow.Focus();
             input.TabStop=false;input.Visible=false;SetQuery("");
-            arrow.Text="▾";arrow.Emphasized=false;RefreshSummary();Invalidate();
+            arrow.Expanded=false;RefreshSummary();Invalidate();
         }
         internal bool Choose(string value){
             string actual=ChampionSearch.Canonical(choices,value);
@@ -315,11 +369,14 @@ namespace LoLReady {
         void OnInvalid(){var handler=InvalidChoice;if(handler!=null)handler(this,EventArgs.Empty);}
         void Place(){
             if(input==null||arrow==null||summary==null||clear==null)return;
-            int right=Width-(!editing&&committed.Length>0?63:33),left=Math.Min(59,Math.Max(40,Width/3));
-            input.SetBounds(left,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(12,Width-left-39),input.PreferredHeight);
+            int actionSize=Math.Min(32,Math.Max(26,Height-12)),top=(Height-actionSize)/2;
+            int arrowX=Math.Max(1,Width-actionSize-7),clearX=Math.Max(1,arrowX-actionSize-4);
+            bool hasClear=!editing&&committed.Length>0;
+            int right=hasClear?clearX:arrowX,left=Math.Min(59,Math.Max(40,Width/3));
+            input.SetBounds(left,Math.Max(5,(Height-input.PreferredHeight)/2),Math.Max(1,arrowX-left-7),input.PreferredHeight);
             summary.SetBounds(left,3,Math.Max(1,right-left-5),Math.Max(1,Height-6));
-            arrow.SetBounds(Math.Max(1,Width-32),4,28,Math.Max(21,Height-8));
-            clear.SetBounds(Math.Max(1,Width-60),Math.Max(4,(Height-26)/2),24,26);
+            arrow.SetBounds(arrowX,top,actionSize,actionSize);
+            clear.SetBounds(clearX,top,actionSize,actionSize);
             if(list!=null)PositionList();
         }
         protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left&&!editing)BeginSearch();}
@@ -327,6 +384,10 @@ namespace LoLReady {
             e.Graphics.Clear(Palette.Card);Palette.Rounded(e.Graphics,new Rectangle(0,0,Width-1,Height-1),9,Palette.Input,editing?Accent:committed.Length>0?Palette.Blend(Palette.Line,Accent,.35f):Palette.Line);
             int size=Math.Max(24,Math.Min(44,Height-10));Image image=committed.Length>0&&PortraitProvider!=null?PortraitProvider(committed):null;
             Palette.Portrait(e.Graphics,new Rectangle(7,(Height-size)/2,size,size),image,Accent);
+            if(!editing&&committed.Length>0&&clear!=null&&arrow!=null&&arrow.Left>clear.Right){
+                int x=(clear.Right+arrow.Left)/2,y=Height/2;
+                using(var line=new Pen(Palette.Blend(Palette.Input,Palette.Line,.8f)))e.Graphics.DrawLine(line,x,y-9,x,y+9);
+            }
         }
         void ShowMatches(){
             if(disposed||!editing||!IsHandleCreated)return;

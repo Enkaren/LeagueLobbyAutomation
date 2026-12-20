@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.10 — Champion picker icon polish (Preview)
+
+- Replace text-glyph clear and dropdown buttons with matching integrated vector icons, consistent hit areas, subtle hover feedback and an animated chevron.
+- Use the pick/ban accent for the expanded state and rose for the clear action. Preserve search, keyboard navigation and saved-choice validation.
+- Add regression checks for aligned icon bounds and open/closed state. No public release or automation engine changes.
+
 ## 0.4.9 — Champion picker search and selection (Preview)
 
 - Show committed picks and bans as non-editable summaries. Clicking a field opens search and the filtered roster; selecting a result closes search immediately.
