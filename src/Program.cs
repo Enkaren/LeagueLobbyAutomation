@@ -19,6 +19,7 @@ namespace LoLReady {
         public string Language {get;set;}
         public bool CloseToTray {get;set;}
         public bool TrayPreferenceInitialized {get;set;}
+        public bool RiskWarningAcknowledged {get;set;}
         public Saved(){Picks=new string[3];Bans=new string[3];Path="";Language="en";CloseToTray=true;TrayPreferenceInitialized=true;}
     }
     public static class Storage {
@@ -29,6 +30,12 @@ namespace LoLReady {
                 if(!Json.Obj(serializer.DeserializeObject(raw)).ContainsKey("TrayPreferenceInitialized"))saved.CloseToTray=true;
                 saved.TrayPreferenceInitialized=true;return saved; }
             catch {return new Saved();}
+        }
+        // Missing acknowledgement in an older preferences file is false by default.
+        internal static bool AcknowledgeRisk(string file,Saved saved){
+            bool previous=saved.RiskWarningAcknowledged;saved.RiskWarningAcknowledged=true;
+            try{Save(file,saved);return true;}
+            catch{saved.RiskWarningAcknowledged=previous;return false;}
         }
         public static void Save(string file,Saved saved) {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
@@ -79,7 +86,8 @@ namespace LoLReady {
         readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=300000};
         bool manualRequested;UpdateInfo pendingUpdate;
         Form settingsWindow,pathWindow;
-        RoundedCard updatePanel;
+        RoundedCard updatePanel,startupWarning;
+        bool runtimeStarted;
         Label updateMessage,updateTitle,updateVersions;
         Button updateInstall;
         UpdateInfo offeredUpdate;
@@ -152,7 +160,7 @@ namespace LoLReady {
             foreach(Control c in new Control[]{chrome,mark,title}){c.MouseDown+=TitleDown;c.MouseMove+=TitleMove;c.MouseUp+=TitleUp;c.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)QueueMaximize();};}
             chrome.Controls.Add(title);chrome.Controls.Add(mark);chrome.Controls.Add(updateButton);chrome.Controls.Add(minimizeButton);chrome.Controls.Add(maximizeButton);chrome.Controls.Add(closeButton);
             chrome.Dock=DockStyle.Fill;chrome.Margin=Padding.Empty;windowLayout.Controls.Add(chrome,0,0);
-            Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized)return;if(lastChromeState!=WindowState){lastChromeState=WindowState;maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();}PositionUpdatePanel();};
+            Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized)return;if(lastChromeState!=WindowState){lastChromeState=WindowState;maximizeButton.Glyph=WindowState==FormWindowState.Maximized?"restore":"max";maximizeButton.Invalidate();}PositionUpdatePanel();PositionStartupWarning();};
 
             var setup=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,10)};
             setup.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,322));setup.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -244,15 +252,18 @@ namespace LoLReady {
             haltButton=LocalButton("Stop all");haltButton.Accent=Palette.Rose;haltButton.ForeColor=Muted;haltButton.Click+=(s,e)=>DisableAll();footer.Controls.Add(haltButton,3,0);
             outer.Controls.Add(footer,0,2);
             saveTimer.Interval=400;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Persist();};
-            portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible&&WindowState!=FormWindowState.Minimized)RefreshPortraits(false);if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
+            portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible&&WindowState!=FormWindowState.Minimized)RefreshPortraits(false);if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
-            Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();new Thread(IdentityWork){IsBackground=true,Name="Local identity"}.Start();new Thread(NameWork){IsBackground=true,Name="Champion names"}.Start();nameWake.Set();CheckUpdates(false);updateTimer.Start();};
+            Shown+=(s,e)=>{
+                DesktopIntegration.RefreshExecutableIcons();
+                if(!saved.RiskWarningAcknowledged)ShowStartupWarning(windowLayout);else StartRuntime();
+            };
             updateTimer.Tick+=(s,e)=>CheckUpdates(false);
             SetupTray();
             restoreTimer.Interval=250;restoreTimer.Tick+=(s,e)=>{if(restoreEvent.WaitOne(0))RestoreWindow();};restoreTimer.Start();
             FormClosing+=(s,e)=>{
-                if(DesktopIntegration.ShouldHideOnClose(e.CloseReason,saved.CloseToTray,forceExit)){
+                if(saved.RiskWarningAcknowledged&&DesktopIntegration.ShouldHideOnClose(e.CloseReason,saved.CloseToTray,forceExit)){
                     e.Cancel=true;saveTimer.Stop();Persist();
                     if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();CloseUpdatePanel();
                     var area=Screen.FromControl(this).WorkingArea;Hide();ShowInTaskbar=false;
@@ -263,6 +274,53 @@ namespace LoLReady {
                 trayIcon.Visible=false;trayIcon.Dispose();trayMenu.Dispose();
                 if(portraits!=null)portraits.Dispose();
             };
+        }
+        void StartRuntime(){
+            if(runtimeStarted||closing||!saved.RiskWarningAcknowledged)return;
+            runtimeStarted=true;portraitRetry.Start();
+            var worker=new Thread(Work){IsBackground=true};worker.Start();
+            new Thread(IdentityWork){IsBackground=true,Name="Local identity"}.Start();
+            new Thread(NameWork){IsBackground=true,Name="Champion names"}.Start();
+            nameWake.Set();CheckUpdates(false);updateTimer.Start();
+        }
+        void PositionStartupWarning(){
+            if(startupWarning==null||startupWarning.IsDisposed)return;
+            startupWarning.Location=new Point(Math.Max(0,(ClientSize.Width-startupWarning.Width)/2),Math.Max(0,(ClientSize.Height-startupWarning.Height)/2));
+        }
+        void ShowStartupWarning(Control dashboard){
+            if(startupWarning!=null||saved.RiskWarningAcknowledged)return;
+            // In-window panel instead of a Windows modal dialog: no system alert sound.
+            dashboard.Enabled=false;
+            var card=new RoundedCard{BackColor=PanelBg,Accent=Gold,Size=new Size(544,240),ColumnCount=1,RowCount=4,Padding=new Padding(24,19,24,16),Margin=Padding.Empty};
+            card.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            card.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            card.RowStyles.Add(new RowStyle(SizeType.Absolute,24));
+            card.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+            var head=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
+            head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,42));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            var symbol=new Panel{Dock=DockStyle.Fill,BackColor=PanelBg,Margin=new Padding(0,4,4,4)};
+            symbol.Paint+=(s,e)=>{
+                var bounds=new Rectangle(0,0,Math.Max(1,symbol.Width-1),Math.Max(1,symbol.Height-1));
+                Palette.Rounded(e.Graphics,bounds,9,Palette.Blend(PanelBg,Gold,.10f),Color.Transparent);
+                UiGlyph.Draw(e.Graphics,"warn",new Rectangle((symbol.Width-21)/2,(symbol.Height-21)/2,21,21),Gold);
+            };
+            head.Controls.Add(symbol,0,0);
+            head.Controls.Add(LabelOf(L.T("Warning"),Gold,17,true),1,0);
+            card.Controls.Add(head,0,0);
+            var message=LabelOf(L.T("This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk."),TextColor,11,false);
+            message.TextAlign=ContentAlignment.MiddleLeft;message.Margin=new Padding(0,5,0,4);
+            card.Controls.Add(message,0,1);
+            var error=LabelOf("",Palette.Rose,9,false);card.Controls.Add(error,0,2);
+            var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
+            var understand=MakeButton(L.T("I understand"));understand.Dock=DockStyle.None;understand.Size=new Size(164,36);understand.Accent=Gold;understand.ForeColor=Gold;understand.Emphasized=true;
+            var exit=MakeButton(L.T("Exit application"));exit.Dock=DockStyle.None;exit.Size=new Size(164,36);
+            exit.Click+=(s,e)=>{forceExit=true;Close();};
+            understand.Click+=(s,e)=>{
+                if(!Storage.AcknowledgeRisk(Storage.FileName,saved)){error.Text=L.T("Could not save preferences.");return;}
+                startupWarning=null;Controls.Remove(card);card.Dispose();dashboard.Enabled=true;StartRuntime();
+            };
+            actions.Controls.Add(understand);actions.Controls.Add(exit);card.Controls.Add(actions,0,3);
+            startupWarning=card;Controls.Add(card);PositionStartupWarning();card.BringToFront();exit.Focus();
         }
         void ShowToast(string title,string message,Rectangle area,Action open=null){
             if(toast!=null&&!toast.IsDisposed)toast.Close();

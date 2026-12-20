@@ -141,6 +141,7 @@ namespace LoLReady {
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.UserClosing,true,true),"explicit exit and update bypass tray");
             Check(!DesktopIntegration.ShouldHideOnClose(System.Windows.Forms.CloseReason.WindowsShutDown,true,false),"Windows shutdown bypasses tray");
             Check(new Saved().CloseToTray,"tray enabled by default");
+            Check(!new Saved().RiskWarningAcknowledged,"first launch requires risk acknowledgement");
             Check(ChampionList.MaxScroll(10,338)==84,"scroll extent");
             Check(ChampionList.ClampScroll(-17,10,338)==0&&ChampionList.ClampScroll(999,10,338)==84,"scroll clamp");
             Check(ChampionList.MaxScroll(2,338)==0,"no scrollbar for short list");
@@ -164,6 +165,7 @@ namespace LoLReady {
                 Check(L.Language==locale.Key,"locale is selectable");
                 if(locale.Key!="en"){
                     Check(L.T("Dashboard")!="Dashboard"&&L.T("Stop all")!="Stop all","translated dashboard and footer");
+                    Check(L.T("Warning")!="Warning"&&L.T("I understand")!="I understand"&&L.T("This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.")!="This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.","translated startup warning");
                     Check(L.Log("Status: In lobby")!="Status: In lobby","translated phase log");
                     Check(L.Log("Champion locked: Yasuo").EndsWith("Yasuo")&&L.Log("Champion locked: Yasuo")!="Champion locked: Yasuo","champion identity preserved in log");
                 }
@@ -239,6 +241,12 @@ namespace LoLReady {
             try{string file=Path.Combine(dir,"prefs.json");Storage.Save(file,new Saved{Picks=new[]{"Yasuo","Yone","Vladimir"},Bans=new[]{"Zed","",""},Path="C:\\Riot Games"});
                 var s=Storage.Load(file);Check(s.Picks[1]=="Yone"&&s.Bans[0]=="Zed","preferences persistence");
                 s.Picks[0]="Ahri";Storage.Save(file,s);Check(Storage.Load(file).Picks[0]=="Ahri","preferences replacement");
+                Check(!Storage.Load(file).RiskWarningAcknowledged,"unacknowledged preference remains pending");
+                Check(Storage.AcknowledgeRisk(file,s)&&Storage.Load(file).RiskWarningAcknowledged&&Storage.Load(file).Picks[0]=="Ahri","risk acknowledgement persists without losing preferences");
+                string legacy=Path.Combine(dir,"legacy.json");File.WriteAllText(legacy,"{}");
+                Check(!Storage.Load(legacy).RiskWarningAcknowledged,"existing users see warning once");
+                var unacknowledged=new Saved();
+                Check(!Storage.AcknowledgeRisk(Path.Combine(file,"invalid.json"),unacknowledged)&&!unacknowledged.RiskWarningAcknowledged,"failed write does not mark risk acknowledged");
             }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
         }
     }

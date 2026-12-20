@@ -18,7 +18,7 @@ namespace LoLReady {
         public bool Available { get { return Binary ? GitUpdater.NeedsRebuild(Version,GitUpdater.Version)&&ReleaseUpdater.ValidAsset(Digest,Size) : GitUpdater.IsSafeTarget(Head,Target)||GitUpdater.NeedsRebuild(Version,GitUpdater.Version); } }
     }
     internal static class GitUpdater {
-        public const string Version = "0.4.10";
+        public const string Version = "0.4.11";
         internal const string UpdateMutex=@"Local\LoLReady.Update.v04";
         const string Origin = "https://github.com/Enkaren/LeagueLobbyAutomation.git";
         static readonly Regex Sha = new Regex("^[0-9a-f]{40}$",RegexOptions.CultureInvariant);
