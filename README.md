@@ -5,7 +5,7 @@
 
 **LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
 
-**Supported languages:** English (default), [Türkçe](documentation/README.tr.md).
+**Supported interface languages:** English (default), [Türkçe](documentation/README.tr.md), Español, Português (Brasil), 한국어, Tiếng Việt, Polski, 简体中文. Language support does not imply compatibility with every regional client. Untranslated technical diagnostics use English.
 
 ## Features
 
@@ -24,7 +24,7 @@ Requires Windows and .NET Framework 4.8. Git is optional for a source snapshot a
 3. Run `Start.bat` to build and run local self-tests, then launch.
 4. Open the League client, select your preferences and enable only the features you intend to use.
 
-Use **Settings** to switch the language immediately, enable Windows startup, or change close-to-system-tray behavior. Startup launches the executable from its current location; disable it before moving or deleting the app. Automation still starts disabled.
+Use **Settings** to switch the interface language immediately (the choice is saved automatically), enable Windows startup, or change close-to-system-tray behavior. Startup launches the executable from its current location; disable it before moving or deleting the app. Automation still starts disabled.
 The app checks for updates on startup and every five minutes, without activating a window. Click the title-bar refresh icon to check manually or review an available update. Installation requires explicit confirmation in the dashboard. If the source is current but the executable version is older, the app offers a repair build. Before running Start.bat or Update.bat, fully exit from the system tray. The build checks for running LoLReady.exe, tests the new executable, retries replacement and preserves the previous executable. Local updater diagnostics are stored in update.log. Image-loading failures are recorded in portraits/portrait-errors.log (champion IDs, source labels and error types only). An authenticated, clean Git checkout of the original repository on `main` is required. Confirming an update stops automation, fast-forwards the source, builds/tests and relaunches the app. `Update.bat` remains the manual fallback. No GitHub token is embedded. Source-snapshot installs do not support this updater.
 
 ## Local data and limitations

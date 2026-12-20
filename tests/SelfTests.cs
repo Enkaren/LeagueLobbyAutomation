@@ -123,6 +123,20 @@ namespace LoLReady {
             L.Turkish=true;Check(L.T("Dashboard")=="Kontrol paneli","Turkish locale");
             Check(L.Log("Champion locked: Yasuo")=="Şampiyon kilitlendi: Yasuo","localized log");
             L.Turkish=false;
+            Check(DesktopIntegration.TaskbarWindowStyle(0x10000000)==0x100A0000,"taskbar minimize and system menu preserve borderless style");
+            Check(DesktopIntegration.TaskbarWindowStyle(0x100A0000)==0x100A0000,"taskbar style is idempotent");
+            Check(L.Languages.Length==8&&L.Languages.Select(x=>x.Key).Distinct().Count()==8,"eight distinct language choices");
+            foreach(var locale in L.Languages){
+                L.Language=locale.Key;
+                Check(L.Language==locale.Key,"locale is selectable");
+                if(locale.Key!="en"){
+                    Check(L.T("Dashboard")!="Dashboard"&&L.T("Stop all")!="Stop all","translated dashboard and footer");
+                    Check(L.Log("Status: In lobby")!="Status: In lobby","translated phase log");
+                    Check(L.Log("Champion locked: Yasuo").EndsWith("Yasuo")&&L.Log("Champion locked: Yasuo")!="Champion locked: Yasuo","champion identity preserved in log");
+                }
+                Check(L.T("unknown-diagnostic-key")=="unknown-diagnostic-key","safe translation fallback");
+            }
+            L.Language="unknown";Check(L.Language=="en"&&L.T("Dashboard")=="Dashboard","invalid locale defaults to English");
             Check(ChampionSearch.Find(names,"ya",false).SequenceEqual(new[]{"Yasuo"}),"search partial");
             Check(ChampionSearch.Find(names,"LI",false).SequenceEqual(new[]{"Lissandra"}),"search case insensitive");
             Check(ChampionSearch.Find(names,"zz",false).Length==0,"search no match");
