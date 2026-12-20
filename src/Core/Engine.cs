@@ -24,6 +24,31 @@ namespace LoLReady {
             return d;
         }
     }
+    // The standard roster contains base IDs, while Classic variants may share display names.
+    // Do not let variant rows overwrite the IDs used by normal pick/ban preferences.
+    internal static class ChampionRoster {
+        internal static bool IsStandard(int id){return id>0&&id<10000;}
+        internal static Dictionary<string,int> FromClient(object rows){
+            var roster=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            foreach(var row in Json.Arr(rows)){
+                string name=Json.Str(Json.Get(row,"name"));int id=Json.Int(Json.Get(row,"id"));
+                if(IsStandard(id)&&!String.IsNullOrWhiteSpace(name))roster[name]=id;
+            }
+            return roster;
+        }
+        internal static Dictionary<string,int> RepairCached(Dictionary<string,int> previous){
+            var roster=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            if(previous==null)return roster;
+            // Older releases wrote Classic IDs (60000 + base ID) under the regular champion name.
+            // Keep names/preferences while recovering those known legacy IDs; live data replaces them.
+            foreach(var pair in previous)
+                if(!String.IsNullOrWhiteSpace(pair.Key)&&pair.Value>=60001&&pair.Value<=60999)
+                    roster[pair.Key]=pair.Value-60000;
+            foreach(var pair in previous)
+                if(!String.IsNullOrWhiteSpace(pair.Key)&&IsStandard(pair.Value))roster[pair.Key]=pair.Value;
+            return roster;
+        }
+    }
     public sealed class Lcu : IClient {
         readonly int port;
         readonly string authorization;

@@ -29,6 +29,9 @@ The app checks for updates on startup and every five minutes, without activating
 
 ## Local data and limitations
 
+Champion preferences target the standard roster. League Classic variants with duplicate names are excluded from the standard list; legacy cached IDs are repaired when loading. Classic-specific automation is not supported.
+
+
 Preferences, champion roster, cached portraits and activity logs are stored in `%LOCALAPPDATA%\LoLReady`. Portraits are prefetched from Riot's public Data Dragon HTTPS CDN, with the local client as a fallback. Only public version, champion metadata and image requests are sent to the CDN; no LCU credentials or Riot API key are sent. The app reads the local client's lockfile at runtime; credentials are not stored in the source code or intentionally logged. The local LCU HTTPS connection uses request-scoped certificate bypass for the client's self-signed certificate. The app does not interact with game memory or simulate mouse/keyboard input.
 
 Public release is blocked pending [Riot product review](documentation/RIOT-REVIEW.md). This is a preview, not a production-ready or officially approved tool. Local API changes may break functionality. Do not use automation where it is prohibited.

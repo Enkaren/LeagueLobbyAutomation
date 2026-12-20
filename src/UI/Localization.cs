@@ -4,6 +4,8 @@ namespace LoLReady {
     internal static class L {
         public static bool Turkish { get; set; }
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
+            {"Minimized to tray","Sistem tepsisine alındı"},
+            {"Your enabled automation keeps running.","Etkin otomasyonların çalışmaya devam ediyor."},
             {"Images","Görseller"},
             {"Retry images","Tekrar yükle"},
             {"Installed","Yüklü"},
