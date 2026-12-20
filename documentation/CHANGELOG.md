@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.5 — Desktop and Localization (Preview)
+
+- Restore native taskbar minimize/restore styles without adding a standard window frame.
+- Toggle settings, connection settings and the manual update panel from their own buttons; dismiss pending manual update requests without reopening the panel. Highlight active panel buttons.
+- Simplify the Stop all action and flatten card surfaces for consistent control backgrounds.
+- Add Spanish, Brazilian Portuguese, Korean, Vietnamese, Polish and Simplified Chinese interface translations, a native-name language grid, persistent instant switching and English fallback for technical diagnostics. Regional client compatibility is unchanged.
+- Add locale and window-style regression checks. No new LCU endpoints or public release artifacts.
+
 ## 0.4.4 — Interface Polish (Preview)
 
 - Display the active local Riot ID above the dashboard title using a read-only LCU identity request on a separate worker; clear it on disconnection and refresh it periodically. The ID remains in memory and is not logged, stored, or transmitted externally.

@@ -29,6 +29,7 @@ namespace LoLReady {
                 }
             }catch{}
         }
+        internal static int TaskbarWindowStyle(int style){return style|0x00020000|0x00080000;}
         internal static string StartupCommand(string path) {
             if(String.IsNullOrWhiteSpace(path)||path.Contains("\""))throw new ArgumentException("Invalid executable path.");
             return "\""+path+"\" --startup";

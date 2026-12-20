@@ -52,7 +52,7 @@ namespace LoLReady {
         readonly Dictionary<string,bool> toggles=new Dictionary<string,bool>{{"accept",false},{"pick",false},{"lock",false},{"ban",false}};
         readonly Label connection,phase,acceptCount,pickCount,lockCount,banCount,saveLabel,activeCount,accountLabel;
         RoundedCard activeChip,connectionChip;
-        ActionButton haltButton;
+        ActionButton haltButton,settingsButton,pathButton;
         volatile Lcu identityClient;
         string riotId="";
         PortraitCache portraits;
@@ -99,12 +99,13 @@ namespace LoLReady {
             public override string ToString(){return time+"   "+L.Log(message);}
         }
 
+        protected override CreateParams CreateParams { get { var cp=base.CreateParams;cp.Style=DesktopIntegration.TaskbarWindowStyle(cp.Style);return cp; } }
         public MainForm(EventWaitHandle restoreEvent) {
             Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815; MinimumSize=new Size(1010,755);
             AutoScaleMode=AutoScaleMode.None;
             BackColor=Bg; ForeColor=TextColor; Font=new Font("Segoe UI",10F); StartPosition=FormStartPosition.CenterScreen;
             ShowIcon=true;ShowInTaskbar=true;try{Icon=DesktopIntegration.LoadBrandIcon(32);}catch{}
-            saved=Storage.Load(Storage.FileName);L.Turkish=saved.Language=="tr";
+            saved=Storage.Load(Storage.FileName);L.Language=saved.Language;
             var outer=new TableLayoutPanel {Dock=DockStyle.Fill,BackColor=Bg,Padding=new Padding(24,9,24,15),ColumnCount=1,RowCount=3};
             outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             outer.RowStyles.Add(new RowStyle(SizeType.Absolute,76));
@@ -133,7 +134,7 @@ namespace LoLReady {
             var closeButton=new ChromeButton{Glyph="close",IsClose=true,Dock=DockStyle.Right,Width=47,AccessibleName=L.T("Close")};
             maximizeButton=new ChromeButton{Glyph="max",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Maximize or restore")};
             var minimizeButton=new ChromeButton{Glyph="min",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Minimize")};
-            updateButton=new ChromeButton{Glyph="refresh",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Check updates"),Tag="Check updates"};updateButton.Click+=(s,e)=>CheckUpdates(true);updateTip.SetToolTip(updateButton,L.T("Check updates"));
+            updateButton=new ChromeButton{Glyph="refresh",Dock=DockStyle.Right,Width=44,AccessibleName=L.T("Check updates"),Tag="Check updates"};updateButton.Click+=(s,e)=>ToggleUpdatePanel();updateTip.SetToolTip(updateButton,L.T("Check updates"));
             closeButton.Tag="Close";maximizeButton.Tag="Maximize or restore";minimizeButton.Tag="Minimize";
             closeButton.Click+=(s,e)=>Close();maximizeButton.Click+=(s,e)=>QueueMaximize();minimizeButton.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
             foreach(Control c in new Control[]{chrome,mark,title}){c.MouseDown+=TitleDown;c.MouseMove+=TitleMove;c.MouseUp+=TitleUp;c.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)QueueMaximize();};}
@@ -212,12 +213,12 @@ namespace LoLReady {
             history.Controls.Add(logs,0,1);right.Controls.Add(history,0,1);
 
             var footer=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0,6,0,0)};
-            footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,102));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));
+            footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,185));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,185));
             var note=LocalLabel("Not endorsed by Riot; account penalties are possible.",Muted,9,false);note.Dock=DockStyle.Fill;note.TextAlign=ContentAlignment.MiddleLeft;
             footer.Controls.Add(note,0,0);
-            var settings=LocalButton("Settings");settings.Glyph="settings";settings.Click+=(s,e)=>ChooseSettings();footer.Controls.Add(settings,1,0);
-            var path=LocalButton("Connection settings");path.Glyph="folder";path.Click+=(s,e)=>ChoosePath();footer.Controls.Add(path,2,0);
-            haltButton=LocalButton("Stop all");haltButton.Glyph="stop";haltButton.Accent=Palette.Rose;haltButton.ForeColor=Muted;haltButton.Click+=(s,e)=>DisableAll();footer.Controls.Add(haltButton,3,0);
+            settingsButton=LocalButton("Settings");settingsButton.Glyph="settings";settingsButton.Click+=(s,e)=>ChooseSettings();footer.Controls.Add(settingsButton,1,0);
+            pathButton=LocalButton("Connection settings");pathButton.Glyph="folder";pathButton.Click+=(s,e)=>ChoosePath();footer.Controls.Add(pathButton,2,0);
+            haltButton=LocalButton("Stop all");haltButton.Accent=Palette.Rose;haltButton.ForeColor=Muted;haltButton.Click+=(s,e)=>DisableAll();footer.Controls.Add(haltButton,3,0);
             outer.Controls.Add(footer,0,2);
             saveTimer.Interval=400;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Persist();};
             portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
@@ -244,6 +245,18 @@ namespace LoLReady {
             if(toast!=null&&!toast.IsDisposed)toast.Close();
             toast=new TrayToast(title,message,area,open);toast.Show();
         }
+        void ToggleUpdatePanel(){
+            if(updatePanel!=null||manualRequested){CloseUpdatePanel();return;}
+            CloseSettingsPanels();CheckUpdates(true);
+        }
+        void CloseSettingsPanels(){
+            if(settingsWindow!=null&&!settingsWindow.IsDisposed)settingsWindow.Close();
+            if(pathWindow!=null&&!pathWindow.IsDisposed)pathWindow.Close();
+        }
+        protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+            if(keyData==Keys.Escape&&updatePanel!=null){CloseUpdatePanel();return true;}
+            return base.ProcessCmdKey(ref msg,keyData);
+        }
         void CheckUpdates(bool manual){
             if(closing)return;
             if(checkingUpdate){if(manual){manualRequested=true;ShowUpdatePanel(L.T("Checking for updates…"),null);}return;}
@@ -266,6 +279,7 @@ namespace LoLReady {
             ShowUpdatePanel(L.T("Install now? Automation will stop, the app will close, build and reopen."),info);
         }
         void CloseUpdatePanel(){
+            manualRequested=false;if(updateButton!=null)updateButton.Selected=false;
             if(updatePanel==null)return;
             var panel=updatePanel;updatePanel=null;offeredUpdate=null;Controls.Remove(panel);panel.Dispose();
         }
@@ -274,8 +288,8 @@ namespace LoLReady {
             updatePanel.Location=new Point(Math.Max(8,(ClientSize.Width-updatePanel.Width)/2),Math.Max(42,(ClientSize.Height-updatePanel.Height)/2));
         }
         void ShowUpdatePanel(string message,UpdateInfo info){
-            if(closing||!Visible)return;
-            offeredUpdate=info;
+            if(closing||!Visible||WindowState==FormWindowState.Minimized)return;
+            updateButton.Selected=true;offeredUpdate=info;
             if(updatePanel==null){
                 var panel=new RoundedCard{Size=new Size(500,248),Anchor=AnchorStyles.None,ColumnCount=1,RowCount=4,Padding=new Padding(22,16,22,16)};
                 panel.RowStyles.Add(new RowStyle(SizeType.Absolute,40));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,52));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
@@ -344,7 +358,7 @@ namespace LoLReady {
             accountLabel.ForeColor=connectedNow&&riotId.Length>0?Green:Muted;
         }
         void ApplyLanguage(string language){
-            CloseUpdatePanel();saved.Language=language;L.Turkish=language=="tr";
+            CloseUpdatePanel();L.Language=language;saved.Language=L.Language;
             SuspendLayout();
             try{
                 foreach(var pair in localized)pair.Key.Text=L.T(pair.Value);
@@ -416,18 +430,27 @@ namespace LoLReady {
             Activate();
         }
         void ChooseSettings(){
-            if(settingsWindow!=null&&!settingsWindow.IsDisposed){settingsWindow.Activate();return;}
-            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(530,360),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
+            if(settingsWindow!=null&&!settingsWindow.IsDisposed){settingsWindow.Close();return;}
+            CloseSettingsPanels();CloseUpdatePanel();settingsButton.Emphasized=true;
+            var dialog=new Form{Text=L.T("Settings"),ClientSize=new Size(570,486),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font};settingsWindow=dialog;
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(22,14,22,14)};
-                foreach(int height in new[]{44,76,32,58,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+                foreach(int height in new[]{44,202,32,58,58,48})shell.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
                 var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
                 header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,38));
                 var heading=LabelOf(L.T("Settings"),TextColor,16,true);header.Controls.Add(heading,0,0);
                 var dismiss=new ActionButton{Text="×",Dock=DockStyle.Fill,ForeColor=Muted,AccessibleName=L.T("Close"),Margin=new Padding(4,2,0,4)};dismiss.Click+=(s,e)=>dialog.Close();header.Controls.Add(dismiss,1,0);shell.Controls.Add(header,0,0);
-                var langGrid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Margin=Padding.Empty};
-                langGrid.RowStyles.Add(new RowStyle(SizeType.Absolute,25));langGrid.RowStyles.Add(new RowStyle(SizeType.Percent,100));langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+                var langGrid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=5,Margin=Padding.Empty};
+                langGrid.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
+                for(int i=0;i<4;i++)langGrid.RowStyles.Add(new RowStyle(SizeType.Percent,25));
+                langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
                 var langTitle=LabelOf(L.T("Language"),Muted,10,true);langGrid.Controls.Add(langTitle,0,0);langGrid.SetColumnSpan(langTitle,2);
-                var en=MakeButton("English");var tr=MakeButton("Türkçe");langGrid.Controls.Add(en,0,1);langGrid.Controls.Add(tr,1,1);shell.Controls.Add(langGrid,0,1);
+                var languageButtons=new Dictionary<string,ActionButton>();
+                for(int i=0;i<L.Languages.Length;i++){
+                    string code=L.Languages[i].Key;
+                    var button=MakeButton(L.Languages[i].Value);button.Tag=code;button.Margin=new Padding(2,2,2,3);
+                    languageButtons.Add(code,button);langGrid.Controls.Add(button,i%2,1+i/2);
+                }
+                shell.Controls.Add(langGrid,0,1);
                 var section=LabelOf(L.T("Windows integration"),Gold,11,true);shell.Controls.Add(section,0,2);
                 bool starts=false,startupReadable=true;try{starts=DesktopIntegration.StartsWithWindows();}catch{startupReadable=false;}
                 var start=new SwitchRow{Kind="startup",Active=starts,Enabled=startupReadable,Dock=DockStyle.Fill};
@@ -438,18 +461,19 @@ namespace LoLReady {
                 var ok=MakeButton(L.T("Save"));ok.Dock=DockStyle.None;ok.Size=new Size(112,36);ok.ForeColor=Green;ok.Emphasized=true;
                 var cancel=MakeButton(L.T("Cancel"));cancel.Dock=DockStyle.None;cancel.Size=new Size(112,36);cancel.Click+=(s,e)=>dialog.Close();
                 actions.Controls.Add(ok);actions.Controls.Add(cancel);shell.Controls.Add(actions,0,5);
-                Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");en.ForeColor=L.Turkish?Muted:Green;tr.ForeColor=L.Turkish?Green:Muted;en.Emphasized=!L.Turkish;tr.Emphasized=L.Turkish;en.Invalidate();tr.Invalidate();dismiss.AccessibleName=L.T("Close");
+                Action refresh=()=>{dialog.Text=heading.Text=L.T("Settings");langTitle.Text=L.T("Language");section.Text=L.T("Windows integration");foreach(var item in languageButtons){bool active=item.Key==L.Language;item.Value.ForeColor=active?Green:TextColor;item.Value.Emphasized=active;item.Value.Invalidate();}dismiss.AccessibleName=L.T("Close");
                     start.Text=L.T("Start with Windows");start.Subtitle=L.T("Launch at sign-in");tray.Text=L.T("Close to system tray");tray.Subtitle=L.T("Keep running when the window closes");start.AccessibleName=start.Text;tray.AccessibleName=tray.Text;start.Invalidate();tray.Invalidate();ok.Text=L.T("Save");cancel.Text=L.T("Cancel");};
-                en.Click+=(s,e)=>{ApplyLanguage("en");refresh();};tr.Click+=(s,e)=>{ApplyLanguage("tr");refresh();};refresh();
+                foreach(var item in languageButtons){string code=item.Key;item.Value.Click+=(s,e)=>{if(L.Language!=code)ApplyLanguage(code);refresh();};}refresh();
                 ok.Click+=(s,e)=>{
                     try{if(startupReadable&&start.Active!=starts)DesktopIntegration.SetStartup(start.Active);}
                     catch{ShowToast(L.T("Settings"),L.T("Startup setting could not be changed."),Screen.FromControl(dialog).WorkingArea);return;}
                     saved.CloseToTray=tray.Active;trayIcon.Visible=saved.CloseToTray;Persist();dialog.Close();
                 };
-                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
+                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;settingsButton.Emphasized=false;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
         }
         void ChoosePath(){
-            if(pathWindow!=null&&!pathWindow.IsDisposed){pathWindow.Activate();return;}
+            if(pathWindow!=null&&!pathWindow.IsDisposed){pathWindow.Close();return;}
+            CloseSettingsPanels();CloseUpdatePanel();pathButton.Emphasized=true;
             var dialog=new Form{Text=L.T("Connection settings"),ClientSize=new Size(560,318),StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=new Font("Segoe UI",10F)};pathWindow=dialog;
                 dialog.Icon=Icon;string selected=saved.Path??"";
                 var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(20,12,20,16)};
@@ -489,7 +513,7 @@ namespace LoLReady {
                 var cancel=MakeButton(L.T("Cancel"));cancel.Click+=(s,e)=>dialog.Close();actions.Controls.Add(cancel,1,0);
                 var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.Emphasized=true;ok.Click+=(s,e)=>{saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");dialog.Close();};actions.Controls.Add(ok,2,0);
                 shell.Controls.Add(actions,0,4);dialog.Controls.Add(shell);dialog.CancelButton=cancel;dialog.AcceptButton=ok;update();
-                dialog.FormClosed+=(s,e)=>pathWindow=null;dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
+                dialog.FormClosed+=(s,e)=>{pathWindow=null;pathButton.Emphasized=false;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
         }
         void UI(Action action){if(closing||IsDisposed||!IsHandleCreated)return;try{BeginInvoke((MethodInvoker)(()=>{if(!closing)action();}));}catch(InvalidOperationException){}}
         void Log(string msg){

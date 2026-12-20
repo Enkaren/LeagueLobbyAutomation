@@ -58,10 +58,10 @@ namespace LoLReady {
             e.Graphics.Clear(Parent==null?Palette.Bg:Parent.BackColor);
             var rect=new Rectangle(0,0,Width-1,Height-1);if(rect.Width<=0||rect.Height<=0)return;
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            Color upper=Color.FromArgb(24,34,48),lower=Palette.Card;
-            if(!accent.IsEmpty)upper=Palette.Blend(upper,accent,.08f);
+            Color upper=Palette.Card,lower=Palette.Card;
+            if(!accent.IsEmpty)upper=Palette.Blend(upper,accent,.045f);
             using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,upper,lower,90F)){
-                e.Graphics.FillPath(fill,path);using(var pen=new Pen(accent.IsEmpty?Palette.Line:Palette.Blend(Palette.Line,accent,.28f)))e.Graphics.DrawPath(pen,path);
+                e.Graphics.FillPath(fill,path);using(var pen=new Pen(accent.IsEmpty?Palette.Line:Palette.Blend(Palette.Line,accent,.19f)))e.Graphics.DrawPath(pen,path);
             }
         }
     }
@@ -177,16 +177,17 @@ namespace LoLReady {
         public string Glyph {get;set;}
         public bool IsClose {get;set;}
         public bool HasUpdate {get;set;}
+        bool selected;public bool Selected{get{return selected;}set{if(selected==value)return;selected=value;Invalidate();}}
         bool hover;
         public ChromeButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.Selectable,true);Cursor=Cursors.Hand;TabStop=true;}
         protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
         protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
         protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space){OnClick(EventArgs.Empty);e.Handled=true;e.SuppressKeyPress=true;}base.OnKeyDown(e);}
         protected override void OnPaint(PaintEventArgs e){
-            e.Graphics.Clear(hover?(IsClose?Color.FromArgb(170,52,61):Color.FromArgb(37,44,55)):Palette.Bg);
+            e.Graphics.Clear(hover?(IsClose?Color.FromArgb(170,52,61):Color.FromArgb(37,44,55)):selected?Color.FromArgb(26,46,53):Palette.Bg);
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             int x=Width/2,y=Height/2;
-            using(var pen=new Pen(Palette.Text,1.4F)){
+            using(var pen=new Pen(selected?Palette.Green:Palette.Text,1.4F)){
                 if(Glyph=="close"){e.Graphics.DrawLine(pen,x-5,y-5,x+5,y+5);e.Graphics.DrawLine(pen,x+5,y-5,x-5,y+5);}
                 else if(Glyph=="refresh"){
                     pen.Width=1.7f;pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
