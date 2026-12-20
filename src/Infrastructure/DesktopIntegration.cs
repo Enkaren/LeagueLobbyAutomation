@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -33,6 +34,18 @@ namespace LoLReady {
         internal static string StartupCommand(string path) {
             if(String.IsNullOrWhiteSpace(path)||path.Contains("\""))throw new ArgumentException("Invalid executable path.");
             return "\""+path+"\" --startup";
+        }
+        internal static Size FitToWorkArea(Size desired,Size work){
+            return new Size(Math.Max(1,Math.Min(desired.Width,work.Width)),Math.Max(1,Math.Min(desired.Height,work.Height)));
+        }
+        internal static void ShowPanel(Form dialog,Form owner){
+            // Animate appearance only; closing remains immediate so mouse actions never lag.
+            var animation=new System.Windows.Forms.Timer{Interval=15};
+            var clock=new Stopwatch();
+            dialog.Opacity=.15;
+            animation.Tick+=(s,e)=>{double progress=Math.Min(1,clock.Elapsed.TotalMilliseconds/145.0);dialog.Opacity=.15+.85*SwitchRow.Ease((float)progress);if(progress>=1){dialog.Opacity=1;animation.Stop();}};
+            dialog.FormClosed+=(s,e)=>{animation.Stop();animation.Dispose();};
+            dialog.Show(owner);if(!dialog.IsDisposed){clock.Start();animation.Start();}
         }
         internal static Point CenterWithin(Rectangle owner,Size dialog,Rectangle work){
             int x=owner.Left+(owner.Width-dialog.Width)/2,y=owner.Top+(owner.Height-dialog.Height)/2;

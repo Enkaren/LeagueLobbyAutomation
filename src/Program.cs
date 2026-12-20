@@ -59,6 +59,9 @@ namespace LoLReady {
         Label portraitStatus;
         Button retryPortraits;
         readonly ListBox logs;
+        readonly Label emptyLog;
+        readonly ToolTip logTip=new ToolTip();
+        int logHoverIndex=-1,portraitTotal=-1,portraitReady=-1;
         readonly Saved saved;
         Options options=new Options();
         int accepted,picked,locked,banned;
@@ -101,7 +104,8 @@ namespace LoLReady {
 
         protected override CreateParams CreateParams { get { var cp=base.CreateParams;cp.Style=DesktopIntegration.TaskbarWindowStyle(cp.Style);return cp; } }
         public MainForm(EventWaitHandle restoreEvent) {
-            Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815; MinimumSize=new Size(1010,755);
+            Text="LoL Ready • v"+GitUpdater.Version; FormBorderStyle=FormBorderStyle.None; Width=1140; Height=815;
+            var work=Screen.PrimaryScreen.WorkingArea;MinimumSize=DesktopIntegration.FitToWorkArea(new Size(920,620),work.Size);Size=DesktopIntegration.FitToWorkArea(new Size(1140,815),work.Size);
             AutoScaleMode=AutoScaleMode.None;
             BackColor=Bg; ForeColor=TextColor; Font=new Font("Segoe UI",10F); StartPosition=FormStartPosition.CenterScreen;
             ShowIcon=true;ShowInTaskbar=true;try{Icon=DesktopIntegration.LoadBrandIcon(32);}catch{}
@@ -193,24 +197,32 @@ namespace LoLReady {
             var history=Card(2);history.RowStyles.Add(new RowStyle(SizeType.Absolute,33));
             history.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var logHeader=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0)};
-            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,87));logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,91));
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,106));logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,106));
             logHeader.Controls.Add(LocalLabel("Activity log",TextColor,12,true),0,0);
-            var clear=LocalButton("Clear");clear.Glyph="clear";clear.Click+=(s,e)=>logs.Items.Clear();logHeader.Controls.Add(clear,2,0);
+            var clear=LocalButton("Clear");clear.Glyph="clear";clear.Click+=(s,e)=>{logs.Items.Clear();RefreshLogState();};logHeader.Controls.Add(clear,2,0);
             var copy=LocalButton("Copy");copy.Glyph="copy";copy.Click+=(s,e)=>{try{if(logs.Items.Count>0)Clipboard.SetText(String.Join(Environment.NewLine,logs.Items.Cast<object>().Select(x=>x.ToString())));}catch(Exception){}};logHeader.Controls.Add(copy,1,0);
             history.Controls.Add(logHeader,0,0);
-            logs=new ListBox {Dock=DockStyle.Fill,BackColor=Palette.Input,ForeColor=TextColor,BorderStyle=BorderStyle.None,Font=new Font("Segoe UI",10F),DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=34,IntegralHeight=false,HorizontalScrollbar=false,Margin=new Padding(0,4,0,0)};
+            logs=new ListBox {Dock=DockStyle.Fill,BackColor=Palette.Input,ForeColor=TextColor,BorderStyle=BorderStyle.None,Font=new Font("Segoe UI",10F),DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=38,IntegralHeight=false,HorizontalScrollbar=false,Margin=new Padding(0,4,0,0)};
             logs.DrawItem+=(s,e)=>{
                 if(e.Index<0)return;var entry=logs.Items[e.Index] as LogEntry;if(entry==null)return;
                 bool selected=(e.State&DrawItemState.Selected)!=0;
                 using(var brush=new SolidBrush(selected?Color.FromArgb(31,49,62):e.Index%2==0?Palette.Input:Color.FromArgb(17,25,38)))e.Graphics.FillRectangle(brush,e.Bounds);
                 Color accent=entry.Kind=="warn"?Gold:entry.Kind=="ban"||entry.Kind=="stop"?Palette.Rose:entry.Kind=="lock"?Gold:entry.Kind=="info"?Muted:Green;
-                var tile=new Rectangle(e.Bounds.X+7,e.Bounds.Y+5,24,24);
+                var tile=new Rectangle(e.Bounds.X+9,e.Bounds.Y+7,24,24);
+                if(e.Index<logs.Items.Count-1)using(var separator=new Pen(Palette.Blend(Palette.Input,Palette.Line,.40f)))e.Graphics.DrawLine(separator,e.Bounds.X+42,e.Bounds.Bottom-1,e.Bounds.Right-8,e.Bounds.Bottom-1);
                 Palette.Rounded(e.Graphics,tile,6,Palette.Blend(Palette.Input,accent,.13f),Color.Transparent);
                 UiGlyph.Draw(e.Graphics,entry.Kind,new Rectangle(tile.X+4,tile.Y+4,16,16),accent);
-                TextRenderer.DrawText(e.Graphics,entry.Time,logs.Font,new Rectangle(e.Bounds.X+39,e.Bounds.Y,74,e.Bounds.Height),Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(e.Graphics,entry.Message,logs.Font,new Rectangle(e.Bounds.X+119,e.Bounds.Y,Math.Max(1,e.Bounds.Width-125),e.Bounds.Height),entry.Kind=="info"?TextColor:accent,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(e.Graphics,entry.Time,logs.Font,new Rectangle(e.Bounds.X+42,e.Bounds.Y,76,e.Bounds.Height),Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(e.Graphics,entry.Message,logs.Font,new Rectangle(e.Bounds.X+120,e.Bounds.Y,Math.Max(1,e.Bounds.Width-128),e.Bounds.Height),entry.Kind=="info"?TextColor:accent,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
             };
-            history.Controls.Add(logs,0,1);right.Controls.Add(history,0,1);
+            var logBody=new Panel{Dock=DockStyle.Fill,BackColor=Palette.Input,Margin=new Padding(0,4,0,0)};
+            emptyLog=LocalLabel("No activity yet",Muted,10,false);emptyLog.TextAlign=ContentAlignment.MiddleCenter;
+            logs.Margin=Padding.Empty;logBody.Controls.Add(logs);logBody.Controls.Add(emptyLog);
+            emptyLog.BringToFront();history.Controls.Add(logBody,0,1);right.Controls.Add(history,0,1);
+            logs.MouseMove+=(s,e)=>{int index=logs.IndexFromPoint(e.Location);if(index==logHoverIndex)return;logHoverIndex=index;logTip.SetToolTip(logs,index>=0&&index<logs.Items.Count?logs.Items[index].ToString():null);};
+            logs.MouseLeave+=(s,e)=>{logHoverIndex=-1;logTip.SetToolTip(logs,null);};
+            Action adapt=()=>{bool compact=ClientSize.Height<755;left.RowStyles[0].Height=compact?266:306;right.RowStyles[0].Height=compact?294:342;setup.ColumnStyles[0].Width=ClientSize.Width<1030?285:322;};
+            Resize+=(s,e)=>adapt();adapt();
 
             var footer=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=4,RowCount=1,Margin=new Padding(0,6,0,0)};
             footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,185));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,185));
@@ -221,7 +233,7 @@ namespace LoLReady {
             haltButton=LocalButton("Stop all");haltButton.Accent=Palette.Rose;haltButton.ForeColor=Muted;haltButton.Click+=(s,e)=>DisableAll();footer.Controls.Add(haltButton,3,0);
             outer.Controls.Add(footer,0,2);
             saveTimer.Interval=400;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Persist();};
-            portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible)RefreshPortraits();if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
+            portraits=new PortraitCache();portraitRetry.Tick+=(s,e)=>{if(Visible&&WindowState!=FormWindowState.Minimized)RefreshPortraits(false);if(DateTime.UtcNow>=nextPrefetch){nextPrefetch=DateTime.UtcNow.AddSeconds(20);portraits.Prefetch(champIds.Values);}};portraitRetry.Start();
             LoadCachedRoster();
             loading=false;RefreshToggle();RefreshOptions();
             Shown+=(s,e)=>{DesktopIntegration.RefreshExecutableIcons();var t=new Thread(Work){IsBackground=true};t.Start();new Thread(IdentityWork){IsBackground=true,Name="Local identity"}.Start();CheckUpdates(false);updateTimer.Start();};
@@ -236,7 +248,7 @@ namespace LoLReady {
                     ShowToast(L.T("Minimized to tray"),L.T("Your enabled automation keeps running."),area,RestoreWindow);
                     return;
                 }
-                closing=true;stop.Set();restoreTimer.Stop();restoreTimer.Dispose();updateTimer.Stop();updateTimer.Dispose();updateTip.Dispose();if(toast!=null)toast.Close();portraitRetry.Stop();portraitRetry.Dispose();saveTimer.Stop();Persist();
+                closing=true;stop.Set();restoreTimer.Stop();restoreTimer.Dispose();updateTimer.Stop();updateTimer.Dispose();updateTip.Dispose();logTip.Dispose();if(toast!=null)toast.Close();portraitRetry.Stop();portraitRetry.Dispose();saveTimer.Stop();Persist();
                 trayIcon.Visible=false;trayIcon.Dispose();trayMenu.Dispose();
                 if(portraits!=null)portraits.Dispose();
             };
@@ -365,7 +377,7 @@ namespace LoLReady {
                 foreach(var row in switches.Values){var keys=(string[])row.Tag;row.Text=L.T(keys[0]);row.Subtitle=L.T(keys[1]);row.AccessibleName=row.Text;row.Invalidate();}
                 for(int i=0;i<3;i++){picks[i].AccessibleName=L.T("PICK")+" "+(i+1);bans[i].AccessibleName=L.T("BAN")+" "+(i+1);picks[i].RefreshLanguage();bans[i].RefreshLanguage();}
                 foreach(var control in Controls.Cast<Control>().SelectMany(Descendants).OfType<ChromeButton>())if(control.Tag is string)control.AccessibleName=L.T((string)control.Tag);
-                RefreshStatus();RefreshToggle();SetSave(saveKey);SetUpdate(updateKey);RefreshPortraits();logs.Invalidate();
+                RefreshStatus();RefreshToggle();SetSave(saveKey);SetUpdate(updateKey);RefreshPortraits();RefreshLogState();logs.Invalidate();
                 trayMenu.Items[0].Text=L.T("Open dashboard");trayMenu.Items[1].Text=L.T("Stop all");trayMenu.Items[3].Text=L.T("Exit application");
             }finally{ResumeLayout(true);}
             Persist();
@@ -439,16 +451,17 @@ namespace LoLReady {
                 header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,38));
                 var heading=LabelOf(L.T("Settings"),TextColor,16,true);header.Controls.Add(heading,0,0);
                 var dismiss=new ActionButton{Text="×",Dock=DockStyle.Fill,ForeColor=Muted,AccessibleName=L.T("Close"),Margin=new Padding(4,2,0,4)};dismiss.Click+=(s,e)=>dialog.Close();header.Controls.Add(dismiss,1,0);shell.Controls.Add(header,0,0);
-                var langGrid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=5,Margin=Padding.Empty};
+                int langRows=(L.Languages.Length+2)/3;
+                var langGrid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=langRows+1,Margin=Padding.Empty};
                 langGrid.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
-                for(int i=0;i<4;i++)langGrid.RowStyles.Add(new RowStyle(SizeType.Percent,25));
-                langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-                var langTitle=LabelOf(L.T("Language"),Muted,10,true);langGrid.Controls.Add(langTitle,0,0);langGrid.SetColumnSpan(langTitle,2);
+                for(int i=0;i<langRows;i++)langGrid.RowStyles.Add(new RowStyle(SizeType.Percent,100f/langRows));
+                for(int i=0;i<3;i++)langGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
+                var langTitle=LabelOf(L.T("Language"),Muted,10,true);langGrid.Controls.Add(langTitle,0,0);langGrid.SetColumnSpan(langTitle,3);
                 var languageButtons=new Dictionary<string,ActionButton>();
                 for(int i=0;i<L.Languages.Length;i++){
                     string code=L.Languages[i].Key;
                     var button=MakeButton(L.Languages[i].Value);button.Tag=code;button.Margin=new Padding(2,2,2,3);
-                    languageButtons.Add(code,button);langGrid.Controls.Add(button,i%2,1+i/2);
+                    languageButtons.Add(code,button);langGrid.Controls.Add(button,i%3,1+i/3);
                 }
                 shell.Controls.Add(langGrid,0,1);
                 var section=LabelOf(L.T("Windows integration"),Gold,11,true);shell.Controls.Add(section,0,2);
@@ -469,7 +482,7 @@ namespace LoLReady {
                     catch{ShowToast(L.T("Settings"),L.T("Startup setting could not be changed."),Screen.FromControl(dialog).WorkingArea);return;}
                     saved.CloseToTray=tray.Active;trayIcon.Visible=saved.CloseToTray;Persist();dialog.Close();
                 };
-                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;settingsButton.Emphasized=false;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
+                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=cancel;dialog.FormClosed+=(s,e)=>{settingsWindow=null;settingsButton.Emphasized=false;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);DesktopIntegration.ShowPanel(dialog,this);
         }
         void ChoosePath(){
             if(pathWindow!=null&&!pathWindow.IsDisposed){pathWindow.Close();return;}
@@ -513,24 +526,28 @@ namespace LoLReady {
                 var cancel=MakeButton(L.T("Cancel"));cancel.Click+=(s,e)=>dialog.Close();actions.Controls.Add(cancel,1,0);
                 var ok=MakeButton(L.T("Save"));ok.ForeColor=Green;ok.Emphasized=true;ok.Click+=(s,e)=>{saved.Path=selected;RefreshOptions();Persist();Log("Connection settings saved.");dialog.Close();};actions.Controls.Add(ok,2,0);
                 shell.Controls.Add(actions,0,4);dialog.Controls.Add(shell);dialog.CancelButton=cancel;dialog.AcceptButton=ok;update();
-                dialog.FormClosed+=(s,e)=>{pathWindow=null;pathButton.Emphasized=false;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);dialog.Show(this);
+                dialog.FormClosed+=(s,e)=>{pathWindow=null;pathButton.Emphasized=false;};dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);DesktopIntegration.ShowPanel(dialog,this);
         }
         void UI(Action action){if(closing||IsDisposed||!IsHandleCreated)return;try{BeginInvoke((MethodInvoker)(()=>{if(!closing)action();}));}catch(InvalidOperationException){}}
+        void RefreshLogState(){emptyLog.Visible=logs.Items.Count==0;logHoverIndex=-1;logTip.SetToolTip(logs,null);}
         void Log(string msg){
             try{lock(logGate){Directory.CreateDirectory(Storage.Folder);string file=System.IO.Path.Combine(Storage.Folder,"activity.log");if(File.Exists(file)&&new FileInfo(file).Length>262144)File.Delete(file);File.AppendAllText(file,DateTime.Now.ToString("s")+" "+msg+Environment.NewLine);}}catch{}
             UI(()=>{if(msg=="Match accepted.")acceptCount.Text=(++accepted).ToString();
             else if(msg.StartsWith("Champion selected:"))pickCount.Text=(++picked).ToString();
             else if(msg.StartsWith("Champion locked:"))lockCount.Text=(++locked).ToString();
             else if(msg.StartsWith("Champion banned:"))banCount.Text=(++banned).ToString();
-            logs.Items.Insert(0,new LogEntry(msg));while(logs.Items.Count>160)logs.Items.RemoveAt(logs.Items.Count-1);});}
+            logs.Items.Insert(0,new LogEntry(msg));while(logs.Items.Count>160)logs.Items.RemoveAt(logs.Items.Count-1);RefreshLogState();});}
         void Status(bool connected,string status,string p){UI(()=>{connectedNow=connected;statusKey=status;phaseKey=connected?Engine.PhaseName(p):"Disconnected";RefreshStatus();});}
         bool EnabledNow(string key){lock(gate){if(stop.WaitOne(0))return false;return key=="accept"?options.Accept:key=="pick"?options.Pick:key=="lock"?options.Lock:options.Ban;}}
         string ChampName(int id){lock(gate){string n;return champNames.TryGetValue(id,out n)?n:id.ToString();}}
         Image GetPortrait(string name){int id;return portraits!=null&&champIds.TryGetValue(name,out id)?portraits.Get(id):null;}
-        void RefreshPortraits(){
-            foreach(var box in picks.Concat(bans))if(box!=null)box.RefreshPortrait();
+        void RefreshPortraits(){RefreshPortraits(true);}
+        void RefreshPortraits(bool force){
             if(portraits==null||portraitStatus==null)return;
             int total=champIds.Values.Distinct().Count(),count=portraits.CountReady(champIds.Values);
+            if(!force&&portraitTotal==total&&portraitReady==count)return;
+            portraitReady=count;portraitTotal=total;
+            foreach(var box in picks.Concat(bans))if(box!=null)box.RefreshPortrait();
             string value=total==0||count==total?"":L.T("Images")+" "+count+"/"+total;
             if(portraitStatus.Text!=value)portraitStatus.Text=value;
             portraitStatus.ForeColor=total>0&&count==total?Green:Muted;

@@ -9,7 +9,7 @@ namespace LoLReady {
         internal const int RowHeight=42;
         const int BarWidth=18;
         string[] items=new string[0];string empty="";
-        int selected=-1,hover=-1,dragOffset;
+        int selected=-1,hover=-1,dragOffset,pressed=-1;
         bool dragging;
         float scroll,target,origin;
         readonly Timer timer=new Timer{Interval=15};
@@ -34,9 +34,9 @@ namespace LoLReady {
             timer.Tick+=(s,e)=>{float t=Math.Min(1,(float)clock.Elapsed.TotalMilliseconds/145f);scroll=origin+(target-origin)*(1-(1-t)*(1-t)*(1-t));Invalidate();if(t>=1)timer.Stop();};
         }
         public void SetItems(string[] values,string noResults){
-            items=values??new string[0];empty=noResults;selected=items.Length>0?0:-1;hover=-1;scroll=target=0;timer.Stop();Invalidate();
+            items=values??new string[0];empty=noResults;selected=items.Length>0?0:-1;hover=pressed=-1;scroll=target=0;timer.Stop();Invalidate();
         }
-        void ScrollTo(float value){origin=scroll;target=ClampScroll(value,items.Length,Height);clock.Restart();timer.Start();}
+        void ScrollTo(float value){float next=ClampScroll(value,items.Length,Height);if(next==target)return;origin=scroll;target=next;clock.Restart();timer.Start();}
         public void Wheel(int delta){if(delta!=0)ScrollTo(target-delta/120f*RowHeight*2.5f);}
         protected override void OnMouseWheel(MouseEventArgs e){Wheel(e.Delta);}
         protected override void OnResize(EventArgs e){scroll=ClampScroll(scroll,items.Length,Height);target=ClampScroll(target,items.Length,Height);base.OnResize(e);}
@@ -45,12 +45,12 @@ namespace LoLReady {
         protected override void OnMouseDown(MouseEventArgs e){
             if(e.Button!=MouseButtons.Left)return;
             if(Limit>0&&e.X>=ContentWidth){dragging=true;timer.Stop();target=scroll;dragOffset=Thumb.Contains(e.Location)?e.Y-Thumb.Y:Thumb.Height/2;Capture=true;DragTo(e.Y);return;}
-            int hit=Hit(e.Location);if(hit>=0){selected=hit;Invalidate();}
+            int hit=Hit(e.Location);pressed=hit;if(hit>=0){timer.Stop();target=scroll;selected=hit;Invalidate();}
         }
         protected override void OnMouseMove(MouseEventArgs e){if(dragging){DragTo(e.Y);return;}int i=Hit(e.Location);if(i!=hover){hover=i;Invalidate();}}
         protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();base.OnMouseLeave(e);}
         protected override void OnMouseCaptureChanged(EventArgs e){if(!Capture)dragging=false;base.OnMouseCaptureChanged(e);}
-        protected override void OnMouseUp(MouseEventArgs e){if(e.Button!=MouseButtons.Left)return;if(dragging){dragging=false;Capture=false;return;}int i=Hit(e.Location);if(i>=0&&i==selected){var handler=Chosen;if(handler!=null)handler(i);}}
+        protected override void OnMouseUp(MouseEventArgs e){if(e.Button!=MouseButtons.Left)return;if(dragging){dragging=false;Capture=false;return;}int i=Hit(e.Location);int prior=pressed;pressed=-1;if(i>=0&&i==prior&&i==selected){var handler=Chosen;if(handler!=null)handler(i);}}
         protected override void OnPaint(PaintEventArgs e){
             e.Graphics.Clear(Palette.Input);
             if(items.Length==0)TextRenderer.DrawText(e.Graphics,empty,Font,new Rectangle(10,0,Math.Max(1,Width-20),Height),Palette.Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
@@ -58,9 +58,12 @@ namespace LoLReady {
             int first=Math.Max(0,(int)(scroll/RowHeight));int last=Math.Min(items.Length-1,(int)((scroll+Height)/RowHeight));
             for(int i=first;i<=last;i++){
                 int y=1+(int)(i*RowHeight-scroll);var row=new Rectangle(1,y,ContentWidth-1,RowHeight);
-                if(i==selected||i==hover)Palette.Rounded(e.Graphics,new Rectangle(4,y+2,Math.Max(1,row.Width-7),RowHeight-4),7,i==selected?Color.FromArgb(28,60,56):Color.FromArgb(26,39,52),Color.Transparent);
-                Image image=PortraitProvider==null?null:PortraitProvider(items[i]);Palette.Portrait(e.Graphics,new Rectangle(8,y+4,34,34),image,Accent);
-                TextRenderer.DrawText(e.Graphics,items[i],Font,new Rectangle(50,y,Math.Max(1,ContentWidth-54),RowHeight),i==selected?Palette.Green:Palette.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                if(i==selected||i==hover){
+                    Palette.Rounded(e.Graphics,new Rectangle(4,y+2,Math.Max(1,row.Width-7),RowHeight-4),8,i==selected?Palette.Blend(Palette.Input,Accent,.13f):Color.FromArgb(26,39,52),i==selected?Palette.Blend(Palette.Line,Accent,.42f):Color.Transparent);
+                    if(i==selected)Palette.Rounded(e.Graphics,new Rectangle(5,y+8,3,RowHeight-16),2,Accent,Color.Transparent);
+                }
+                Image image=PortraitProvider==null?null:PortraitProvider(items[i]);Palette.Portrait(e.Graphics,new Rectangle(12,y+4,34,34),image,Accent);
+                TextRenderer.DrawText(e.Graphics,items[i],Font,new Rectangle(54,y,Math.Max(1,ContentWidth-58),RowHeight),i==selected?Accent:Palette.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             }
             e.Graphics.Restore(prior);
             if(Limit>0){Palette.Rounded(e.Graphics,Track,5,Color.FromArgb(22,32,45),Color.Transparent);Palette.Rounded(e.Graphics,Thumb,5,dragging?Palette.Green:Color.FromArgb(85,110,131),Color.Transparent);}

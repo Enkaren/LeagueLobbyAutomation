@@ -5,14 +5,14 @@
 
 **LoL Ready** is an experimental native C# Windows utility for managing League of Legends lobby preferences. It uses the local League Client (LCU) interface rather than screen coordinates or keyboard/mouse macros.
 
-**Supported interface languages:** English (default), [Türkçe](documentation/README.tr.md), Español, Português (Brasil), 한국어, Tiếng Việt, Polski, 简体中文. Language support does not imply compatibility with every regional client. Untranslated technical diagnostics use English.
+**Supported interface languages:** English (default), [Türkçe](documentation/README.tr.md), Español, Português (Brasil), 한국어, Tiếng Việt, Polski, 简体中文, Deutsch, Français, 日本語. Language support does not imply compatibility with every regional client. Untranslated technical diagnostics use English.
 
 ## Features
 
 - Optional match acceptance, champion selection, lock-in and banning.
 - Three prioritized picks and bans, saved locally.
 - Searchable champion picker with smooth scrolling and background prefetch of Riot Data Dragon portraits (previous patch and local-client fallback), a loading count, and a retry action.
-- Native Windows folder picker, connection status, local Riot ID display and activity log.
+- Native Windows folder picker, connection status, local Riot ID display and activity log with full-entry hover text. Compact dashboard layout adapts to smaller desktop work areas.
 - Optional Windows startup (off by default), close-to-system-tray (on by default), silent tray notification, single-click restore. Use Exit in the tray menu to stop the app.
 
 ## Developer-only build (not a public release)

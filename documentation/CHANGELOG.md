@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.6 — Interface refinement (Preview)
+
+- Add German, French and Japanese, bringing the total to eleven interface languages. Arrange native-language choices in a three-column grid and update the supported-language list.
+- Add an empty activity-log state, taller rows, subtle row separators and full-entry hover text.
+- Apply a short fade-in to modeless settings and connection dialogs; closing remains immediate.
+- Distinguish pick and ban selections using their accent colors, freeze scrolling during a mouse selection, and avoid unnecessary scroll animations at list bounds.
+- Fit initial dashboard size to the desktop work area and use compact card heights/widths on smaller logical screens; this is not a complete per-monitor DPI rewrite.
+- Avoid repeated portrait repaints when the ready count and roster size have not changed, skip them when minimized, and use a solid brush for unaccented cards.
+- Extend locale and working-area regression checks. No automation engine or LCU endpoint changes; public release remains blocked pending review.
+
 ## 0.4.5 — Desktop and Localization (Preview)
 
 - Restore native taskbar minimize/restore styles without adding a standard window frame.

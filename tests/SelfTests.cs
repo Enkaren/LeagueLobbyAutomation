@@ -123,9 +123,11 @@ namespace LoLReady {
             L.Turkish=true;Check(L.T("Dashboard")=="Kontrol paneli","Turkish locale");
             Check(L.Log("Champion locked: Yasuo")=="Şampiyon kilitlendi: Yasuo","localized log");
             L.Turkish=false;
+            Check(DesktopIntegration.FitToWorkArea(new System.Drawing.Size(1140,815),new System.Drawing.Size(1024,700))==new System.Drawing.Size(1024,700),"fit dashboard to scaled work area");
+            Check(DesktopIntegration.FitToWorkArea(new System.Drawing.Size(1140,815),new System.Drawing.Size(1920,1040))==new System.Drawing.Size(1140,815),"keep default size on large work area");
             Check(DesktopIntegration.TaskbarWindowStyle(0x10000000)==0x100A0000,"taskbar minimize and system menu preserve borderless style");
             Check(DesktopIntegration.TaskbarWindowStyle(0x100A0000)==0x100A0000,"taskbar style is idempotent");
-            Check(L.Languages.Length==8&&L.Languages.Select(x=>x.Key).Distinct().Count()==8,"eight distinct language choices");
+            Check(L.Languages.Length==11&&L.Languages.Select(x=>x.Key).Distinct().Count()==11,"eleven distinct language choices");
             foreach(var locale in L.Languages){
                 L.Language=locale.Key;
                 Check(L.Language==locale.Key,"locale is selectable");
@@ -134,6 +136,7 @@ namespace LoLReady {
                     Check(L.Log("Status: In lobby")!="Status: In lobby","translated phase log");
                     Check(L.Log("Champion locked: Yasuo").EndsWith("Yasuo")&&L.Log("Champion locked: Yasuo")!="Champion locked: Yasuo","champion identity preserved in log");
                 }
+                Check(!String.IsNullOrWhiteSpace(L.T("No activity yet")),"localized activity empty state");
                 Check(L.T("unknown-diagnostic-key")=="unknown-diagnostic-key","safe translation fallback");
             }
             L.Language="unknown";Check(L.Language=="en"&&L.T("Dashboard")=="Dashboard","invalid locale defaults to English");

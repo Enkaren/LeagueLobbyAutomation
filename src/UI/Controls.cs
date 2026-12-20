@@ -60,7 +60,7 @@ namespace LoLReady {
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             Color upper=Palette.Card,lower=Palette.Card;
             if(!accent.IsEmpty)upper=Palette.Blend(upper,accent,.045f);
-            using(var path=Palette.Round(rect,13))using(var fill=new LinearGradientBrush(rect,upper,lower,90F)){
+            using(var path=Palette.Round(rect,13))using(Brush fill=accent.IsEmpty?(Brush)new SolidBrush(lower):new LinearGradientBrush(rect,upper,lower,90F)){
                 e.Graphics.FillPath(fill,path);using(var pen=new Pen(accent.IsEmpty?Palette.Line:Palette.Blend(Palette.Line,accent,.19f)))e.Graphics.DrawPath(pen,path);
             }
         }
@@ -77,7 +77,7 @@ namespace LoLReady {
         protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
         protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
         protected override void OnPaint(PaintEventArgs e){
-            e.Graphics.Clear(Parent==null?Palette.Card:Parent.BackColor);
+            e.Graphics.Clear(Parent is ChampionPicker?Palette.Input:Parent==null?Palette.Card:Parent.BackColor);
             Color accent=Accent.IsEmpty?Palette.Green:Accent;
             Color baseColor=emphasized?Palette.Blend(Color.FromArgb(25,36,49),accent,.16f):Color.FromArgb(25,36,49);
             Color color=down?Palette.Blend(baseColor,accent,.22f):Palette.Blend(baseColor,Palette.Blend(baseColor,accent,.17f),hoverAmount);
@@ -229,7 +229,7 @@ namespace LoLReady {
             SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
             BackColor=Palette.Card;Height=48;MinimumSize=new Size(100,42);Accent=Palette.Gold;
             input=new TextBox{BorderStyle=BorderStyle.None,BackColor=Palette.Input,ForeColor=Palette.Text,Font=new Font("Segoe UI",10.5F)};
-            arrow=new ActionButton{Text="▾",Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=false};
+            arrow=new ActionButton{Text="▾",BackColor=Palette.Input,Font=new Font("Segoe UI",10F),ForeColor=Palette.Muted,TabStop=false};
             cue=new Label{Text=L.T("Search champion…"),BackColor=Palette.Input,ForeColor=Palette.Muted,Font=new Font("Segoe UI",9F),TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.IBeam};
             Controls.Add(input);Controls.Add(arrow);Controls.Add(cue);cue.BringToFront();cue.Click+=(s,e)=>{input.Focus();ShowMatches(true);};
             input.TextChanged+=(s,e)=>{if(internalChange)return;UpdateCue();editing=true;if(committed.Length>0){committed="";OnTextChanged(EventArgs.Empty);}ShowMatches(false);};
