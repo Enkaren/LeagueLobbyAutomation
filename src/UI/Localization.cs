@@ -154,6 +154,7 @@ namespace LoLReady {
             {", completed=",", tamamlandı="},
             {"Ban preference empty or unknown; ban manually.","Ban tercihi tanınmadı veya boş; elle banla."},
             {"Your ban turn; checking available preferences.","Ban sıran geldi; uygun tercihler kontrol ediliyor."},
+            {"Ban diagnostics: ","Ban tanılama: "},
             {"Ban list unavailable; retrying.","Ban listesi alınamadı; tekrar deneniyor."},
             {"Ban list unavailable; checking preference with client.","Ban listesi alınamadı; tercih istemcide kontrol ediliyor."},
             {"Ban list empty or unavailable; ban manually.","Ban listesi boş veya okunamadı; elle banla."},
@@ -321,6 +322,7 @@ namespace LoLReady {
             {" could not be verified; complete manually in the client.",new[]{" no verificada; complétala en el cliente."," não confirmada; conclua no cliente."," 확인 실패. 클라이언트에서 직접 완료하세요."," chưa xác nhận; hãy hoàn tất trong client."," niepotwierdzona; dokończ ręcznie w kliencie.","未确认，请在客户端手动完成。"," nicht bestätigt; schließe die Aktion im Client manuell ab."," non confirmée ; termine manuellement dans le client.","を確認できません。クライアントで手動で完了してください。"}},
             {"Ban preference empty or unknown; ban manually.",new[]{"Preferencia vacía o desconocida; veta manualmente.","Preferência vazia ou desconhecida; bana manualmente.","밴 설정이 비어 있거나 알 수 없습니다. 직접 밴하세요.","Ưu tiên cấm trống hoặc không rõ; hãy cấm thủ công.","Brak rozpoznanej preferencji bana; zbanuj ręcznie.","禁用偏好为空或未知，请手动禁用。","Bann-Präferenz leer oder unbekannt; banne manuell.","Préférence de ban vide ou inconnue ; bannis manuellement.","バン設定が空か不明です。手動でバンしてください。"}},
             {"Your ban turn; checking available preferences.",new[]{"Tu turno de veto; comprobando preferencias.","Sua vez de banir; verificando preferências.","밴 차례입니다. 가능한 설정을 확인합니다.","Đến lượt cấm; đang kiểm tra ưu tiên.","Twoja kolej na ban; sprawdzanie preferencji.","轮到你禁用，正在检查偏好。","Du bist mit Bannen dran; prüfe Präferenzen.","C’est ton tour de bannir ; vérification des préférences.","バンの順番です。利用可能な設定を確認中。"}},
+            {"Ban diagnostics: ",new[]{"Diagnóstico de veto: ","Diagnóstico de banimento: ","밴 진단: ","Chẩn đoán cấm: ","Diagnostyka banów: ","禁用诊断：","Ban-Diagnose: ","Diagnostic de bannissement : ","バン診断: "}},
             {"Ban list unavailable; retrying.",new[]{"Lista de vetos no disponible; reintentando.","Lista de banimentos indisponível; tentando novamente.","밴 목록을 가져올 수 없어 다시 시도합니다.","Không lấy được danh sách cấm; đang thử lại.","Lista banów niedostępna; ponawianie próby.","禁用列表不可用，正在重试。","Ban-Liste nicht verfügbar; neuer Versuch.","Liste des bannissements indisponible ; nouvelle tentative.","バンリストを取得できません。再試行します。"}},
             {"Ban list unavailable; checking preference with client.",new[]{"Lista de vetos no disponible; comprobando preferencia en el cliente.","Lista de banimentos indisponível; verificando preferência no cliente.","밴 목록을 가져올 수 없어 클라이언트에서 선호 챔피언을 확인합니다.","Không lấy được danh sách cấm; đang kiểm tra lựa chọn với máy khách.","Lista banów niedostępna; sprawdzanie preferencji w kliencie.","禁用列表不可用，正在通过客户端检查偏好。","Ban-Liste nicht verfügbar; Auswahl wird im Client geprüft.","Liste des bannissements indisponible ; vérification du choix dans le client.","バンリストを取得できません。クライアントで候補を確認します。"}},
             {"Ban list empty or unavailable; ban manually.",new[]{"Lista de vetos no disponible; veta manualmente.","Lista de banimentos indisponível; bana manualmente.","밴 목록이 없거나 사용할 수 없습니다. 직접 밴하세요.","Danh sách cấm không có; hãy cấm thủ công.","Lista bana niedostępna; zbanuj ręcznie.","禁用列表为空或不可用，请手动禁用。","Bannliste leer oder nicht verfügbar; banne manuell.","Liste de bans vide ou indisponible ; bannis manuellement.","バン一覧が空か取得できません。手動でバンしてください。"}},
@@ -337,7 +339,7 @@ namespace LoLReady {
         public static string Log(string value) {
             if(Language=="en")return value;
             string exact=T(value);if(exact!=value)return exact;
-            foreach(string prefix in new[]{"Status: ","Champion banned: ","Champion hovered for ban: ","Champion selected: ","Champion locked: ","Ban preferences: "}) {
+            foreach(string prefix in new[]{"Status: ","Ban diagnostics: ","Champion banned: ","Champion hovered for ban: ","Champion selected: ","Champion locked: ","Ban preferences: "}) {
                 if(value.StartsWith(prefix,StringComparison.Ordinal)) {
                     string tail=value.Substring(prefix.Length);
                     return T(prefix)+(prefix=="Status: "||prefix=="Ban preferences: "?T(tail):tail);

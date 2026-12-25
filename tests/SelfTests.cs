@@ -11,7 +11,9 @@ namespace LoLReady {
             public List<object> Other=new List<object>();
             public List<object> Team=new List<object>();
             public List<string> Writes=new List<string>();
-            public bool Confirm=true,ApplyHover=true;
+            public bool Confirm=true,ApplyHover=true,RequireFullHover,AlternateOnlyHover,WrongAlternateCell;
+            public List<string> WritePaths=new List<string>();
+            public List<object> Bodies=new List<object>();
             public object BanPool=new object[]{99,103,157};
             public int EmptyBanReads;
             public Dictionary<string,object> Bans=new Dictionary<string,object>();
@@ -19,7 +21,7 @@ namespace LoLReady {
                 if(method=="GET"){
                     if(path==Engine.PhaseApi)return Phase;
                     if(path==Engine.ReadyApi)return new Dictionary<string,object>{{"state","InProgress"},{"playerResponse","None"},{"timer",1}};
-                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()},{"bans",Bans}};
+                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",WrongAlternateCell&&path.StartsWith(Engine.AltBase)?4:2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()},{"bans",Bans}};
                     if(path==Engine.Pickable)return new object[]{99,103,157};
                     if(path==Engine.Bannable||path==Engine.AltBase+"/bannable-champion-ids"){
                         if(EmptyBanReads>0){EmptyBanReads--;return new object[0];}
@@ -29,8 +31,9 @@ namespace LoLReady {
                 }
                 if(path==Engine.ReadyApi+"/accept"){Writes.Add("accept");return null;}
                 int id=Json.Int(Json.Get(body,"championId"));bool complete=Json.True(Json.Get(body,"completed"))||path.EndsWith("/complete");
-                Writes.Add(method+":"+id+":"+complete);
-                if(complete||ApplyHover)Action["championId"]=id;
+                Writes.Add(method+":"+id+":"+complete);WritePaths.Add(path);Bodies.Add(body);
+                bool full=Json.Int(Json.Get(body,"id"),-1)==Json.Int(Json.Get(Action,"id"))&&Json.Int(Json.Get(body,"actorCellId"),-1)==Json.Int(Json.Get(Action,"actorCellId"))&&Json.Int(Json.Get(body,"duration"),-1)==Json.Int(Json.Get(Action,"duration"),-2)&&Json.True(Json.Get(body,"isAllyAction"))&&Json.True(Json.Get(body,"isInProgress"))&&Json.Int(Json.Get(body,"pickTurn"),-1)==Json.Int(Json.Get(Action,"pickTurn"),-2);
+                if(complete||(ApplyHover&&(!RequireFullHover||full)&&(!AlternateOnlyHover||path.StartsWith(Engine.AltBase))))Action["championId"]=id;
                 if(complete&&Confirm){Action["completed"]=true;Action["isInProgress"]=false;}
                 return null;
             }
@@ -292,7 +295,21 @@ namespace LoLReady {
             f=new Fake{BanPool=new object[0]};f.Action["type"]="ban";logs.Clear();
             e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();
             Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False"})&&!logs.Any(x=>x.StartsWith("Champion banned:")),"missing pool only previews initially");
-            tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False","PATCH:157:True"})&&logs.Contains("Champion banned: 157"),"confirmed preview completes ban");
+            tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False","POST:157:True"})&&logs.Contains("Champion banned: 157"),"confirmed preview completes ban");
+            // Reproduce a successful HTTP request that is ignored until the proper action metadata is supplied.
+            f=new Fake{BanPool=new object[0],RequireFullHover=true};f.Action["type"]="ban";
+            f.Action["isAllyAction"]=true;f.Action["pickTurn"]=2;f.Action["duration"]=30000;f.Action["unrelated"]="private";
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();tick();tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False","POST:157:True"}),"full payload enables verified preview");
+            Check(Json.Int(Json.Get(f.Bodies[0],"duration"))==30000&&Json.Int(Json.Get(f.Bodies[0],"pickTurn"))==2&&!Json.Obj(f.Bodies[0]).ContainsKey("unrelated"),"copy only action metadata");
+            f=new Fake{BanPool=new object[0],AlternateOnlyHover=true};f.Action["type"]="ban";logs.Clear();
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();tick();tick();tick();
+            Check(f.WritePaths.Count==3&&f.WritePaths[0].StartsWith(Engine.SessionApi)&&f.WritePaths[1].StartsWith(Engine.AltBase)&&f.WritePaths[2].EndsWith("/complete")&&logs.Contains("Champion banned: 157"),"alternate matching action recovers ignored standard hover");
+            f=new Fake{BanPool=new object[0],AlternateOnlyHover=true,WrongAlternateCell=true};f.Action["type"]="ban";
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<7;i++)tick();
+            Check(f.WritePaths.All(x=>!x.StartsWith(Engine.AltBase))&&f.Writes.All(x=>x=="PATCH:157:False"),"alternate wrong cell never modified or completed");
+            f=new Fake{BanPool=new object[0]};f.Action["type"]="ban";f.Action["isAllyAction"]=false;
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.Count==0,"non-ally ban untouched");
             f=new Fake{BanPool=new object[0],ApplyHover=false};f.Action["type"]="ban";logs.Clear();
             e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<7;i++)tick();
             Check(f.Writes.Count==3&&f.Writes.All(x=>x=="PATCH:157:False")&&logs.Any(x=>x.Contains("Ban could not be verified")),"unconfirmed preview never completes");

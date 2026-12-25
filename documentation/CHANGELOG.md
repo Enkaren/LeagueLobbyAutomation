@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3 — Ban action compatibility and diagnostics (Preview)
+
+- Build ban action requests using the current local action metadata, rather than repeatedly sending a partial preview body.
+- Try the alternate session action only when the active local cell, action ID and current champion match. Use the completion endpoint after a verified hover.
+- Record pool shape/count, action ID, request route, confirmation state and available HTTP status without recording account identity or credentials.
+- Add regression fixtures for ignored partial requests, alternate route recovery and mismatched alternate cells. Live client verification remains pending.
+
 ## 0.5.2 — Ban pool recovery (Preview)
 
 - Retry empty ban eligibility lists before giving up on the local ban action.
