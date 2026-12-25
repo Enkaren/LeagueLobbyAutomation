@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 — Ban pool recovery (Preview)
+
+- Retry empty ban eligibility lists before giving up on the local ban action.
+- If eligibility remains unavailable, preview a protected-filtered preference through the existing local client action and require a matching session snapshot before completion.
+- Preserve manual changes, honor disabled automation, exclude known bans and protected teammate picks, and bound preview retries. Stop on client rejection.
+- Add regression tests for delayed and empty lists and unconfirmed previews.
+
 ## 0.5.1 — Account header visibility (Preview)
 
 - Keep the account header visible above Dashboard in all connection states.
