@@ -83,7 +83,9 @@ namespace LoLReady {
         // Separate serializer and request context for the read-only identity worker.
         Lcu(int port,string authorization){this.port=port;this.authorization=authorization;}
         internal Lcu CreatePeer(){return new Lcu(port,authorization);}
+        internal int LastStatusCode {get;private set;}
         public object Request(string method, string path, object body = null) {
+            LastStatusCode=0;
             // Request-scoped acceptance of Riot's self-signed LCU certificate.
             // Fixed loopback host only; no proxy, no redirects.
             var req = (HttpWebRequest)WebRequest.Create("https://127.0.0.1:" + port + path);
@@ -98,6 +100,7 @@ namespace LoLReady {
                 if (bytes.Length > 0) using (var stream = req.GetRequestStream()) stream.Write(bytes,0,bytes.Length);
             }
             using(var response = (HttpWebResponse)req.GetResponse()) {
+                LastStatusCode=(int)response.StatusCode;
                 if ((int)response.StatusCode < 200 || (int)response.StatusCode >= 300) throw new IOException("LCU HTTP " + (int)response.StatusCode);
                 using(var stream = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) {
                     string raw = stream.ReadToEnd();
@@ -255,11 +258,15 @@ namespace LoLReady {
                     if(finished.Contains(id))continue;
                     Pending old; pending.TryGetValue(id,out old);
                     if(old!=null && (now-old.Sent<1.8 || old.Attempts>=3))continue;
-                    if(old!=null&&old.Kind=="ban")log("Ban not yet verified: action="+id+", champion="+current+", completed="+B(action,"completed")+".");
+                    if(old!=null&&(old.Kind=="ban"||old.Kind=="banSelect"))log("Ban not yet verified: action="+id+", champion="+current+", completed="+B(action,"completed")+".");
                     string url=SessionApi+"/actions/"+id;
                     if(type=="ban" && opt.Ban && enabled("ban")) {
+                        if(Json.Get(action,"isAllyAction")!=null&&!B(action,"isAllyAction"))continue;
                         if(opt.Bans.Length==0){if(banNotices.Add(id))log("Ban preference empty or unknown; ban manually.");continue;}
-                        if(banNotices.Add(id))log("Your ban turn; checking available preferences.");
+                        if(banNotices.Add(id)){
+                            log("Your ban turn; checking available preferences.");
+                            log("Ban diagnostics: action="+id+", cell="+cell+", preferences="+String.Join(",",opt.Bans)+", timer="+S(Json.Get(session,"timer"),"phase")+".");
+                        }
                         HashSet<int> allowed=new HashSet<int>();
                         if(current==0){
                             allowed=ReadBanPool(api);
@@ -302,7 +309,7 @@ namespace LoLReady {
                         if(!enabled("ban"))continue;
                         if(needsPreview){
                             if(old==null)log("Ban list unavailable; checking preference with client.");
-                            SendBanPreview(api,id,target,old,now);
+                            SendBanPreview(api,action,cell,id,target,old,now);
                         }else SendBan(api,action,cell,id,target,old,now);
                         break;
                     }
@@ -322,23 +329,63 @@ namespace LoLReady {
         }
         HashSet<int> ReadBanPool(IClient api){
             foreach(string route in new[]{Bannable,AltBase+"/bannable-champion-ids"}){
-                try{var ids=Ids(api.Request("GET",route));if(ids.Count>0){if(route!=Bannable)log("Ban list retrieved from alternate LCU route.");return ids;}}
+                try{
+                    object raw=api.Request("GET",route);var ids=Ids(raw);
+                    log("Ban diagnostics: "+(route==Bannable?"standard":"alternate")+" pool="+ids.Count+", "+(raw==null?"null":raw is IDictionary?"object":raw is IEnumerable&&!(raw is string)?"array":"scalar")+HttpStatus(api)+".");
+                    if(ids.Count>0){if(route!=Bannable)log("Ban list retrieved from alternate LCU route.");return ids;}
+                }
                 catch(WebException ex){var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int code=(int)resp.StatusCode;resp.Close();if(code==401||code==403)throw;log("Ban list response HTTP "+code+".");}
             }
             return new HashSet<int>();
         }
-        void SendBanPreview(IClient api,int id,int target,Pending old,double now){
+        static string HttpStatus(IClient api){
+            var lcu=api as Lcu;return lcu!=null&&lcu.LastStatusCode>0?", HTTP "+lcu.LastStatusCode:"";
+        }
+        // Preserve the actual action metadata; never invent a cell, turn, duration or ally flag.
+        internal static Dictionary<string,object> BanActionBody(object action,int target,bool completed){
+            var body=new Dictionary<string,object>();
+            foreach(string key in new[]{"id","actorCellId","type","isAllyAction","isInProgress","pickTurn","duration"}){
+                object value=Json.Get(action,key);if(value!=null)body[key]=value;
+            }
+            body["championId"]=target;body["completed"]=completed;
+            return body;
+        }
+        object AlternateBanAction(IClient api,int cell,int id,int current){
+            try{
+                var alt=api.Request("GET",AltBase+"/session");
+                if(I(alt,"localPlayerCellId",-1)!=cell){log("Ban diagnostics: alternate local cell does not match.");return null;}
+                var same=Actions(alt).FirstOrDefault(a=>I(a,"id",-1)==id&&I(a,"actorCellId",-2)==cell&&S(a,"type")=="ban");
+                if(same==null){log("Ban diagnostics: alternate action unavailable.");return null;}
+                log("Ban diagnostics: alternate action="+id+", champion="+I(same,"championId")+", active="+B(same,"isInProgress")+", completed="+B(same,"completed")+".");
+                return B(same,"isInProgress")&&!B(same,"completed")&&I(same,"championId")==current&&(Json.Get(same,"isAllyAction")==null||B(same,"isAllyAction"))?same:null;
+            }catch(WebException ex){
+                var resp=ex.Response as HttpWebResponse;if(resp==null)throw;
+                int status=(int)resp.StatusCode;resp.Close();
+                log("Ban diagnostics: alternate session HTTP "+status+".");
+                if(status==401||status==403)throw;
+                return null;
+            }
+        }
+        void SendBanPreview(IClient api,object action,int cell,int id,int target,Pending old,double now){
             int attempts=old!=null&&old.Kind=="banSelect"&&old.Target==target?old.Attempts+1:1;
             if(attempts>3)return;
             pending[id]=new Pending{Target=target,Attempts=attempts,Kind="banSelect",Sent=now};
             lastAction=now;
+            string route=SessionApi+"/actions/"+id;
+            object snapshot=action;
             try{
-                // Only hover. The next authoritative session snapshot must show the same champion before completing.
-                api.Request("PATCH",SessionApi+"/actions/"+id,Json.Body(target,false));
+                if(attempts==2){
+                    var alternate=AlternateBanAction(api,cell,id,I(action,"championId"));
+                    if(alternate!=null){snapshot=alternate;route=AltBase+"/session/actions/"+id;}
+                }
+                // Never complete an unverified preview. Try the full action before a minimal hover.
+                bool full=attempts<3&&(attempts==1||route.StartsWith(AltBase));
+                api.Request("PATCH",route,full?BanActionBody(snapshot,target,false):Json.Body(target));
+                log("Ban diagnostics: preview "+attempts+"/3, "+(route.StartsWith(AltBase)?"alternate":"standard")+", "+(full?"full":"minimal")+", champion="+target+HttpStatus(api)+".");
             }catch(WebException ex){
                 var resp=ex.Response as HttpWebResponse;if(resp==null)throw;
                 int status=(int)resp.StatusCode;resp.Close();
-                log("Action response HTTP "+status+"; confirmation unavailable.");
+                log("Ban diagnostics: preview "+attempts+"/3 HTTP "+status+".");
                 if(status==401||status==403)throw;
                 if(status>=400&&status<500){
                     pending.Remove(id);finished.Add(id);
@@ -352,28 +399,29 @@ namespace LoLReady {
             pending[id]=new Pending{Target=target,Attempts=attempts,Kind="ban",Sent=now};
             lastAction=now;
             string route=SessionApi+"/actions/"+id;
-            var data=new Dictionary<string,object>{{"id",id},{"actorCellId",cell},{"type","ban"},{"championId",target},{"completed",true}};
+            object snapshot=action;
             try{
                 if(attempts==2){
-                    // Only use an alternate action URL when the same local slot/action exists and is active there.
-                    try{
-                        var alt=api.Request("GET",AltBase+"/session");
-                        int local=I(alt,"localPlayerCellId",-1);
-                        var same=Actions(alt).FirstOrDefault(a=>I(a,"id",-1)==id&&I(a,"actorCellId",-2)==cell&&S(a,"type")=="ban"&&B(a,"isInProgress")&&!B(a,"completed"));
-                        if(local==cell&&same!=null&&(I(same,"championId")==0||I(same,"championId")==target))route=AltBase+"/session/actions/"+id;
-                    }catch(WebException ex){var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int status=(int)resp.StatusCode;resp.Close();if(status==401||status==403)throw;}
+                    var alternate=AlternateBanAction(api,cell,id,I(action,"championId"));
+                    if(alternate!=null){snapshot=alternate;route=AltBase+"/session/actions/"+id;}
                 }
-                if(attempts==3&&I(action,"championId")==target){
+                // The separate completion endpoint is used only after the selected champion is observed.
+                if((attempts==1||attempts==3)&&I(action,"championId")==target){
                     api.Request("POST",route+"/complete",Json.Body(target));
                     log("Ban "+attempts+"/3: completion request sent ("+name(target)+").");
                 }else{
-                    api.Request("PATCH",route,data);
+                    api.Request("PATCH",route,BanActionBody(snapshot,target,true));
                     log("Ban "+attempts+"/3: "+(route.StartsWith(AltBase)?"alternate":"standard")+" confirmation request ("+name(target)+").");
                 }
+                log("Ban diagnostics: confirmation "+attempts+"/3, "+(route.StartsWith(AltBase)?"alternate":"standard")+", champion="+target+HttpStatus(api)+".");
             }catch(WebException ex){
                 var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int status=(int)resp.StatusCode;resp.Close();
                 log("Ban "+attempts+"/3: HTTP "+status+"; confirmation unavailable.");
                 if(status==401||status==403)throw;
+                if(status>=400&&status<500){
+                    pending.Remove(id);finished.Add(id);
+                    log("Ban could not be verified; complete manually in the client.");
+                }
             }
         }
         void Send(IClient api,string url,int id,int target,string kind,Pending old,double now) {
