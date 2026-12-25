@@ -185,6 +185,7 @@ namespace LoLReady {
         double lastAction = -100;
         readonly HashSet<int> finished = new HashSet<int>();
         readonly HashSet<int> banNotices = new HashSet<int>();
+        readonly Dictionary<int,int> banPoolMisses = new Dictionary<int,int>();
         readonly Dictionary<int, Pending> pending = new Dictionary<int, Pending>();
         sealed class Pending { public int Target, Attempts; public string Kind; public double Sent; }
         public Engine(Action<string> logger, Func<int,string> names, Func<double> time = null) {
@@ -205,7 +206,7 @@ namespace LoLReady {
             string p = Json.Str(api.Request("GET",PhaseApi));
             if (p!=phase) {
                 if (pending.Values.Any(x=>x.Kind!="select")) log("Previous action was not verified by the client.");
-                pending.Clear();finished.Clear();banNotices.Clear();accepted=false;readyTimer=-1;lastAction=-100;phase=p;
+                pending.Clear();finished.Clear();banNotices.Clear();banPoolMisses.Clear();accepted=false;readyTimer=-1;lastAction=-100;phase=p;
                 log("Status: "+PhaseName(p));
             }
             double now=clock();
@@ -235,6 +236,9 @@ namespace LoLReady {
                             if(B(action,"completed")){finished.Add(aid);log("Champion banned: "+name(current));}
                             else log("Champion hovered for ban: "+name(current));
                         }else log("Champion selected: "+name(current));
+                    } else if(old.Kind=="banSelect" && (current>0 || B(action,"completed"))) {
+                        // The client or player chose something else; do not overwrite it.
+                        pending.Remove(aid);finished.Add(aid);log("Manual selection preserved.");
                     } else if((old.Kind=="lock"||old.Kind=="ban") && B(action,"completed")) {
                         pending.Remove(aid);finished.Add(aid);
                         if(current==old.Target)log((old.Kind=="ban"?"Champion banned: ":"Champion locked: ")+name(current));
@@ -259,10 +263,26 @@ namespace LoLReady {
                         HashSet<int> allowed=new HashSet<int>();
                         if(current==0){
                             allowed=ReadBanPool(api);
-                            if(allowed.Count==0){log("Ban list empty or unavailable; ban manually.");finished.Add(id);continue;}
+                            if(allowed.Count==0){
+                                int misses;banPoolMisses.TryGetValue(id,out misses);
+                                banPoolMisses[id]=++misses;
+                                if(misses==1){
+                                    log("Ban list unavailable; retrying.");
+                                    lastAction=now;continue;
+                                }
+                                if(old!=null&&old.Kind=="ban"){
+                                    pending.Remove(id);finished.Add(id);
+                                    log("Ban could not be verified; complete manually in the client.");continue;
+                                }
+                            }else if(old==null)banPoolMisses.Remove(id);
                         }
                         // Don't take away a teammate's hovered champion or our own pick preference.
                         var protectedIds=new HashSet<int>(opt.Picks);
+                        foreach(var a in all.Where(a=>B(a,"completed")&&S(a,"type")=="ban"&&I(a,"id",-1)!=id))
+                            protectedIds.Add(I(a,"championId"));
+                        var bans=Json.Get(session,"bans");
+                        protectedIds.UnionWith(Ids(Json.Get(bans,"myTeamBans")));
+                        protectedIds.UnionWith(Ids(Json.Get(bans,"theirTeamBans")));
                         foreach(var a in all.Where(a=>S(a,"type")=="pick" && I(a,"actorCellId",-1)!=cell)) {
                             int ally=I(a,"actorCellId",-1);
                             if(Json.Arr(Json.Get(session,"myTeam")).Any(t=>I(t,"cellId",-2)==ally)) protectedIds.Add(I(a,"championId"));
@@ -270,11 +290,20 @@ namespace LoLReady {
                         foreach(var t in Json.Arr(Json.Get(session,"myTeam"))) {
                             if(I(t,"cellId",-1)!=cell) { protectedIds.Add(I(t,"championId")); protectedIds.Add(I(t,"championPickIntent")); }
                         }
+                        bool needsPreview=current==0&&allowed.Count==0;
                         int target=current>0 && opt.Bans.Contains(current) && !protectedIds.Contains(current) ? current : current>0 ? 0 :
-                            opt.Bans.FirstOrDefault(x=>allowed.Contains(x)&&!protectedIds.Contains(x));
+                            opt.Bans.FirstOrDefault(x=>x>0&&(needsPreview||allowed.Contains(x))&&!protectedIds.Contains(x));
+                        if(old!=null&&old.Kind=="banSelect"&&current==0){
+                            // Keep a single candidate until the client confirms or rejects the preview.
+                            target=opt.Bans.Contains(old.Target)&&!protectedIds.Contains(old.Target)&&(needsPreview||allowed.Contains(old.Target))?old.Target:0;
+                            needsPreview=true;
+                        }
                         if(target<=0){if(!finished.Contains(id)){log("No eligible ban preference or teammate selection protected; ban manually.");finished.Add(id);}continue;}
                         if(!enabled("ban"))continue;
-                        SendBan(api,action,cell,id,target,old,now);
+                        if(needsPreview){
+                            if(old==null)log("Ban list unavailable; checking preference with client.");
+                            SendBanPreview(api,id,target,old,now);
+                        }else SendBan(api,action,cell,id,target,old,now);
                         break;
                     }
                     if(type=="pick" && opt.Pick && opt.Picks.Length>0 && enabled("pick")) {
@@ -297,6 +326,25 @@ namespace LoLReady {
                 catch(WebException ex){var resp=ex.Response as HttpWebResponse;if(resp==null)throw;int code=(int)resp.StatusCode;resp.Close();if(code==401||code==403)throw;log("Ban list response HTTP "+code+".");}
             }
             return new HashSet<int>();
+        }
+        void SendBanPreview(IClient api,int id,int target,Pending old,double now){
+            int attempts=old!=null&&old.Kind=="banSelect"&&old.Target==target?old.Attempts+1:1;
+            if(attempts>3)return;
+            pending[id]=new Pending{Target=target,Attempts=attempts,Kind="banSelect",Sent=now};
+            lastAction=now;
+            try{
+                // Only hover. The next authoritative session snapshot must show the same champion before completing.
+                api.Request("PATCH",SessionApi+"/actions/"+id,Json.Body(target,false));
+            }catch(WebException ex){
+                var resp=ex.Response as HttpWebResponse;if(resp==null)throw;
+                int status=(int)resp.StatusCode;resp.Close();
+                log("Action response HTTP "+status+"; confirmation unavailable.");
+                if(status==401||status==403)throw;
+                if(status>=400&&status<500){
+                    pending.Remove(id);finished.Add(id);
+                    log("Ban could not be verified; complete manually in the client.");
+                }
+            }
         }
         void SendBan(IClient api,object action,int cell,int id,int target,Pending old,double now){
             int attempts=old!=null&&old.Target==target&&old.Kind=="ban"?old.Attempts+1:1;

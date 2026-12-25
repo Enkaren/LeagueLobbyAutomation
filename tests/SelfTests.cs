@@ -11,19 +11,26 @@ namespace LoLReady {
             public List<object> Other=new List<object>();
             public List<object> Team=new List<object>();
             public List<string> Writes=new List<string>();
-            public bool Confirm=true;
+            public bool Confirm=true,ApplyHover=true;
+            public object BanPool=new object[]{99,103,157};
+            public int EmptyBanReads;
+            public Dictionary<string,object> Bans=new Dictionary<string,object>();
             public object Request(string method,string path,object body=null){
                 if(method=="GET"){
                     if(path==Engine.PhaseApi)return Phase;
                     if(path==Engine.ReadyApi)return new Dictionary<string,object>{{"state","InProgress"},{"playerResponse","None"},{"timer",1}};
-                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()}};
-                    if(path==Engine.Pickable||path==Engine.Bannable||path==Engine.AltBase+"/bannable-champion-ids")return new object[]{99,103,157};
+                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()},{"bans",Bans}};
+                    if(path==Engine.Pickable)return new object[]{99,103,157};
+                    if(path==Engine.Bannable||path==Engine.AltBase+"/bannable-champion-ids"){
+                        if(EmptyBanReads>0){EmptyBanReads--;return new object[0];}
+                        return BanPool;
+                    }
                     throw new Exception("Unexpected endpoint");
                 }
                 if(path==Engine.ReadyApi+"/accept"){Writes.Add("accept");return null;}
                 int id=Json.Int(Json.Get(body,"championId"));bool complete=Json.True(Json.Get(body,"completed"))||path.EndsWith("/complete");
                 Writes.Add(method+":"+id+":"+complete);
-                Action["championId"]=id;
+                if(complete||ApplyHover)Action["championId"]=id;
                 if(complete&&Confirm){Action["completed"]=true;Action["isInProgress"]=false;}
                 return null;
             }
@@ -278,6 +285,29 @@ namespace LoLReady {
             f=new Fake();f.Action["type"]="ban";f.Confirm=false;cfg.Bans=new[]{157};cfg.Picks=new[]{99};f.Action["championId"]=0;logs.Clear();
             e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<6;i++)tick();
             Check(f.Writes.Count==3,"bounded ban attempts");Check(!logs.Any(x=>x.StartsWith("Champion banned:"))&&logs.Any(x=>x.Contains("Ban could not be verified")),"unconfirmed ban");
+            f=new Fake{EmptyBanReads=2};f.Action["type"]="ban";logs.Clear();
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();
+            Check(f.Writes.Count==0&&logs.Contains("Ban list unavailable; retrying."),"empty pool retries without writing");
+            tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"})&&logs.Contains("Champion banned: 157"),"delayed list recovers");
+            f=new Fake{BanPool=new object[0]};f.Action["type"]="ban";logs.Clear();
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False"})&&!logs.Any(x=>x.StartsWith("Champion banned:")),"missing pool only previews initially");
+            tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False","PATCH:157:True"})&&logs.Contains("Champion banned: 157"),"confirmed preview completes ban");
+            f=new Fake{BanPool=new object[0],ApplyHover=false};f.Action["type"]="ban";logs.Clear();
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<7;i++)tick();
+            Check(f.Writes.Count==3&&f.Writes.All(x=>x=="PATCH:157:False")&&logs.Any(x=>x.Contains("Ban could not be verified")),"unconfirmed preview never completes");
+            f=new Fake{BanPool=new object[0]};f.Action["type"]="ban";cfg.Bans=new[]{157,103,99};
+            f.Bans["myTeamBans"]=new object[]{157};
+            f.Team.Add(new Dictionary<string,object>{{"cellId",3},{"championPickIntent",103}});
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();
+            Check(f.Writes.Count==0,"missing pool protects completed bans and ally or own picks");
+            f=new Fake{BanPool=new object[0]};f.Action["type"]="ban";cfg.Bans=new[]{157};
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();f.Action["championId"]=103;tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False"}),"manual override preserved after preview");
+            f=new Fake{BanPool=new object[]{103}};f.Action["type"]="ban";
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.Count==0,"nonempty pool respects eligibility");
+            f=new Fake{BanPool=new object[0]};f.Action["type"]="ban";e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();cfg.Ban=false;tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:False"}),"disabled ban never completes preview");cfg.Ban=true;
             f=new Fake();f.Action["type"]="ban";cfg.Ban=false;e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"ban disabled");
             f=new Fake();f.Action["actorCellId"]=4;e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"other actor untouched");
             f=new Fake();f.Confirm=false;cfg.Pick=true;cfg.Lock=true;logs.Clear();e=new Engine(logs.Add,id=>id.ToString(),()=>time);
