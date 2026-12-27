@@ -189,6 +189,7 @@ namespace LoLReady {
         readonly HashSet<int> finished = new HashSet<int>();
         readonly HashSet<int> banNotices = new HashSet<int>();
         readonly Dictionary<int,int> banPoolMisses = new Dictionary<int,int>();
+        string banWaitPhase;
         readonly Dictionary<int, Pending> pending = new Dictionary<int, Pending>();
         sealed class Pending { public int Target, Attempts; public string Kind; public double Sent; }
         public Engine(Action<string> logger, Func<int,string> names, Func<double> time = null) {
@@ -209,7 +210,7 @@ namespace LoLReady {
             string p = Json.Str(api.Request("GET",PhaseApi));
             if (p!=phase) {
                 if (pending.Values.Any(x=>x.Kind!="select")) log("Previous action was not verified by the client.");
-                pending.Clear();finished.Clear();banNotices.Clear();banPoolMisses.Clear();accepted=false;readyTimer=-1;lastAction=-100;phase=p;
+                pending.Clear();finished.Clear();banNotices.Clear();banPoolMisses.Clear();banWaitPhase=null;accepted=false;readyTimer=-1;lastAction=-100;phase=p;
                 log("Status: "+PhaseName(p));
             }
             double now=clock();
@@ -227,6 +228,7 @@ namespace LoLReady {
                 var session=api.Request("GET",SessionApi);
                 int cell=I(session,"localPlayerCellId",-1);
                 if(cell<0)return p;
+                string timerPhase=S(Json.Get(session,"timer"),"phase");
                 var all=Actions(session).ToList();
                 var mine=all.Where(a=>I(a,"actorCellId",-1)==cell && (S(a,"type")=="pick" || S(a,"type")=="ban") && I(a,"id",-1)>=0).ToList();
                 foreach(var action in mine) {
@@ -262,10 +264,21 @@ namespace LoLReady {
                     string url=SessionApi+"/actions/"+id;
                     if(type=="ban" && opt.Ban && enabled("ban")) {
                         if(Json.Get(action,"isAllyAction")!=null&&!B(action,"isAllyAction"))continue;
+                        // An action may already be marked in progress during PLANNING.
+                        // Only BAN_PICK permits ban writes or consumes the ban retry budget.
+                        if(timerPhase!="BAN_PICK"){
+                            if(banWaitPhase!=timerPhase){
+                                banWaitPhase=timerPhase;
+                                log("Waiting for ban phase.");
+                                log("Ban diagnostics: waiting timer="+(timerPhase.Length==0?"unknown":timerPhase)+".");
+                            }
+                            continue;
+                        }
+                        banWaitPhase=null;
                         if(opt.Bans.Length==0){if(banNotices.Add(id))log("Ban preference empty or unknown; ban manually.");continue;}
                         if(banNotices.Add(id)){
                             log("Your ban turn; checking available preferences.");
-                            log("Ban diagnostics: action="+id+", cell="+cell+", preferences="+String.Join(",",opt.Bans)+", timer="+S(Json.Get(session,"timer"),"phase")+".");
+                            log("Ban diagnostics: action="+id+", cell="+cell+", preferences="+String.Join(",",opt.Bans)+", timer="+timerPhase+".");
                         }
                         HashSet<int> allowed=new HashSet<int>();
                         if(current==0){
@@ -353,6 +366,7 @@ namespace LoLReady {
         object AlternateBanAction(IClient api,int cell,int id,int current){
             try{
                 var alt=api.Request("GET",AltBase+"/session");
+                if(S(Json.Get(alt,"timer"),"phase")!="BAN_PICK"){log("Ban diagnostics: alternate timer is not BAN_PICK.");return null;}
                 if(I(alt,"localPlayerCellId",-1)!=cell){log("Ban diagnostics: alternate local cell does not match.");return null;}
                 var same=Actions(alt).FirstOrDefault(a=>I(a,"id",-1)==id&&I(a,"actorCellId",-2)==cell&&S(a,"type")=="ban");
                 if(same==null){log("Ban diagnostics: alternate action unavailable.");return null;}

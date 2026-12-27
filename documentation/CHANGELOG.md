@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4 — Wait until the actual ban phase (Preview)
+
+- Fix premature ban requests and exhausted retries during draft planning. Require the client timer to report BAN_PICK as well as an active local ban action.
+- Require the same timer phase for alternate session routes and show a localized waiting message.
+- Add regression tests for prolonged planning with an empty ban pool, transition to the actual ban phase, inactive actions, unknown phases, and an alternate route still in planning.
+
 ## 0.5.3 — Ban action compatibility and diagnostics (Preview)
 
 - Build ban action requests using the current local action metadata, rather than repeatedly sending a partial preview body.
