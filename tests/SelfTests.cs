@@ -6,7 +6,7 @@ using System.Linq;
 namespace LoLReady {
     public static class SelfTests {
         sealed class Fake : IClient {
-            public string Phase="ChampSelect";
+            public string Phase="ChampSelect",TimerPhase="BAN_PICK",AlternateTimerPhase=null;
             public Dictionary<string,object> Action = new Dictionary<string,object>{{"id",5},{"actorCellId",2},{"type","pick"},{"championId",0},{"completed",false},{"isInProgress",true}};
             public List<object> Other=new List<object>();
             public List<object> Team=new List<object>();
@@ -15,16 +15,16 @@ namespace LoLReady {
             public List<string> WritePaths=new List<string>();
             public List<object> Bodies=new List<object>();
             public object BanPool=new object[]{99,103,157};
-            public int EmptyBanReads;
+            public int EmptyBanReads,BanPoolReads;
             public Dictionary<string,object> Bans=new Dictionary<string,object>();
             public object Request(string method,string path,object body=null){
                 if(method=="GET"){
                     if(path==Engine.PhaseApi)return Phase;
                     if(path==Engine.ReadyApi)return new Dictionary<string,object>{{"state","InProgress"},{"playerResponse","None"},{"timer",1}};
-                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",WrongAlternateCell&&path.StartsWith(Engine.AltBase)?4:2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()},{"bans",Bans}};
+                    if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",WrongAlternateCell&&path.StartsWith(Engine.AltBase)?4:2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()},{"bans",Bans},{"timer",new Dictionary<string,object>{{"phase",path.StartsWith(Engine.AltBase)&&AlternateTimerPhase!=null?AlternateTimerPhase:TimerPhase}}}};
                     if(path==Engine.Pickable)return new object[]{99,103,157};
                     if(path==Engine.Bannable||path==Engine.AltBase+"/bannable-champion-ids"){
-                        if(EmptyBanReads>0){EmptyBanReads--;return new object[0];}
+                        BanPoolReads++;if(EmptyBanReads>0){EmptyBanReads--;return new object[0];}
                         return BanPool;
                     }
                     throw new Exception("Unexpected endpoint");
@@ -282,6 +282,23 @@ namespace LoLReady {
             f=new Fake{Phase="ReadyCheck"};e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"accept"}),"one acceptance");
             f=new Fake();f.Action["type"]="ban";e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();tick();
             Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"}),"ban request");Check(logs.Contains("Champion banned: 157"),"verified ban");
+            // Live regression: Flex exposed an active ban action while the timer was PLANNING.
+            f=new Fake{TimerPhase="PLANNING",BanPool=new object[0]};f.Action["type"]="ban";f.Action["id"]=6;logs.Clear();
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);
+            for(int i=0;i<15;i++)tick();
+            Check(f.Writes.Count==0&&f.BanPoolReads==0&&logs.Count(x=>x=="Waiting for ban phase.")==1&&!logs.Any(x=>x.Contains("could not be verified")),"planning neither queries ban list nor consumes retries");
+            f.TimerPhase="BAN_PICK";f.BanPool=new object[]{157};tick();tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"})&&logs.Contains("Champion banned: 157"),"same action succeeds after planning ends");
+            foreach(string waitingPhase in new[]{"FINALIZATION","GAME_STARTING",""}){
+                f=new Fake{TimerPhase=waitingPhase};f.Action["type"]="ban";e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();
+                Check(f.Writes.Count==0&&f.BanPoolReads==0,"ban disabled outside actual ban phase "+waitingPhase);
+            }
+            f=new Fake{TimerPhase="BAN_PICK"};f.Action["type"]="ban";f.Action["isInProgress"]=false;
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();Check(f.Writes.Count==0,"BAN_PICK still requires active local ban action");
+            f.Action["isInProgress"]=true;tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"}),"writes once action activates");
+            f=new Fake{BanPool=new object[0],AlternateOnlyHover=true,AlternateTimerPhase="PLANNING"};f.Action["type"]="ban";
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time);for(int i=0;i<7;i++)tick();
+            Check(f.WritePaths.All(x=>!x.StartsWith(Engine.AltBase))&&f.Writes.All(x=>x=="PATCH:157:False"),"alternate planning action never modified");
             f=new Fake();f.Action["type"]="ban";cfg.Bans=new[]{157,103,99};cfg.Picks=new[]{99};
             f.Team.Add(new Dictionary<string,object>{{"cellId",3},{"championPickIntent",157}});
             e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:103:True"}),"ban protects hover and picks");
