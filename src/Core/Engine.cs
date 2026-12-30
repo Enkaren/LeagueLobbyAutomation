@@ -182,6 +182,8 @@ namespace LoLReady {
         readonly Action<string> log;
         readonly Func<int,string> name;
         readonly Func<double> clock;
+        readonly Action<int,string> pickWarning;
+        bool pickPaused;
         string phase = "";
         bool accepted;
         double readyTimer = -1;
@@ -192,8 +194,8 @@ namespace LoLReady {
         string banWaitPhase;
         readonly Dictionary<int, Pending> pending = new Dictionary<int, Pending>();
         sealed class Pending { public int Target, Attempts; public string Kind; public double Sent; }
-        public Engine(Action<string> logger, Func<int,string> names, Func<double> time = null) {
-            log=logger; name=names; var sw=Stopwatch.StartNew(); clock=time ?? (()=>sw.Elapsed.TotalSeconds);
+        public Engine(Action<string> logger, Func<int,string> names, Func<double> time = null, Action<int,string> onPickWarning = null) {
+            log=logger; name=names; pickWarning=onPickWarning; var sw=Stopwatch.StartNew(); clock=time ?? (()=>sw.Elapsed.TotalSeconds);
         }
         static string S(object o,string k) { return Json.Str(Json.Get(o,k)); }
         static int I(object o,string k,int f=0) { return Json.Int(Json.Get(o,k),f); }
@@ -210,7 +212,7 @@ namespace LoLReady {
             string p = Json.Str(api.Request("GET",PhaseApi));
             if (p!=phase) {
                 if (pending.Values.Any(x=>x.Kind!="select")) log("Previous action was not verified by the client.");
-                pending.Clear();finished.Clear();banNotices.Clear();banPoolMisses.Clear();banWaitPhase=null;accepted=false;readyTimer=-1;lastAction=-100;phase=p;
+                pending.Clear();finished.Clear();banNotices.Clear();banPoolMisses.Clear();banWaitPhase=null;pickPaused=false;accepted=false;readyTimer=-1;lastAction=-100;phase=p;
                 log("Status: "+PhaseName(p));
             }
             double now=clock();
@@ -231,6 +233,17 @@ namespace LoLReady {
                 string timerPhase=S(Json.Get(session,"timer"),"phase");
                 var all=Actions(session).ToList();
                 var mine=all.Where(a=>I(a,"actorCellId",-1)==cell && (S(a,"type")=="pick" || S(a,"type")=="ban") && I(a,"id",-1)>=0).ToList();
+                // A confirmed conflict can appear before our own turn or after a hover.
+                // Never auto-replace or lock a different champion after such a conflict.
+                int primary=opt.Picks.FirstOrDefault(x=>x>0);
+                if(!pickPaused&&opt.Pick&&primary>0&&enabled("pick")) {
+                    foreach(var action in mine.Where(a=>S(a,"type")=="pick"&&!B(a,"completed"))) {
+                        int current=I(action,"championId");
+                        if(current>0&&current!=primary)continue; // preserve manual choices
+                        string reason=PickConflict(session,all,cell,primary);
+                        if(reason!=null){PausePick(mine,primary,reason);break;}
+                    }
+                }
                 foreach(var action in mine) {
                     int aid=I(action,"id"); Pending old;
                     if(!pending.TryGetValue(aid,out old))continue;
@@ -326,12 +339,13 @@ namespace LoLReady {
                         }else SendBan(api,action,cell,id,target,old,now);
                         break;
                     }
-                    if(type=="pick" && opt.Pick && opt.Picks.Length>0 && enabled("pick")) {
+                    if(type=="pick" && !pickPaused && opt.Pick && primary>0 && enabled("pick")) {
                         if(current==0) {
                             var allowed=Ids(api.Request("GET",Pickable));
-                            int target=opt.Picks.FirstOrDefault(x=>allowed.Contains(x));
-                            if(target<=0||!enabled("pick"))continue;
-                            Send(api,url,id,target,"select",old,now);break;
+                            // An empty list is not proof that the champion is unavailable.
+                            if(allowed.Count==0||!enabled("pick"))continue;
+                            if(!allowed.Contains(primary)){PausePick(mine,primary,"Preferred champion unavailable");continue;}
+                            Send(api,url,id,primary,"select",old,now);break;
                         }
                         if(!opt.Picks.Contains(current)) { if(old!=null)pending.Remove(id);finished.Add(id);log("Manual selection preserved.");continue; }
                         if(opt.Lock && enabled("lock") && enabled("pick")) { Send(api,url,id,current,"lock",old,now);break; }
@@ -339,6 +353,23 @@ namespace LoLReady {
                 }
             }
             return p;
+        }
+        static string PickConflict(object session,List<object> all,int cell,int champion){
+            if(all.Any(a=>S(a,"type")=="pick"&&B(a,"completed")&&I(a,"actorCellId",-1)!=cell&&I(a,"championId")==champion))
+                return "Champion already picked";
+            var bans=Json.Get(session,"bans");
+            if(all.Any(a=>S(a,"type")=="ban"&&B(a,"completed")&&I(a,"championId")==champion)||
+               Ids(Json.Get(bans,"myTeamBans")).Contains(champion)||Ids(Json.Get(bans,"theirTeamBans")).Contains(champion))
+                return "Champion already banned";
+            return null;
+        }
+        void PausePick(IEnumerable<object> mine,int champion,string reason){
+            pickPaused=true;
+            foreach(var action in mine.Where(a=>S(a,"type")=="pick")) {
+                int id=I(action,"id");pending.Remove(id);finished.Add(id);
+            }
+            log(reason+": "+name(champion));
+            if(pickWarning!=null)pickWarning(champion,reason);
         }
         HashSet<int> ReadBanPool(IClient api){
             foreach(string route in new[]{Bannable,AltBase+"/bannable-champion-ids"}){
