@@ -15,6 +15,7 @@ namespace LoLReady {
             public List<string> WritePaths=new List<string>();
             public List<object> Bodies=new List<object>();
             public object BanPool=new object[]{99,103,157};
+            public object PickPool=new object[]{99,103,157};
             public int EmptyBanReads,BanPoolReads;
             public Dictionary<string,object> Bans=new Dictionary<string,object>();
             public object Request(string method,string path,object body=null){
@@ -22,7 +23,7 @@ namespace LoLReady {
                     if(path==Engine.PhaseApi)return Phase;
                     if(path==Engine.ReadyApi)return new Dictionary<string,object>{{"state","InProgress"},{"playerResponse","None"},{"timer",1}};
                     if(path==Engine.SessionApi||path==Engine.AltBase+"/session")return new Dictionary<string,object>{{"localPlayerCellId",WrongAlternateCell&&path.StartsWith(Engine.AltBase)?4:2},{"actions",new object[]{new object[]{Action}.Concat(Other).ToArray()}},{"myTeam",Team.ToArray()},{"bans",Bans},{"timer",new Dictionary<string,object>{{"phase",path.StartsWith(Engine.AltBase)&&AlternateTimerPhase!=null?AlternateTimerPhase:TimerPhase}}}};
-                    if(path==Engine.Pickable)return new object[]{99,103,157};
+                    if(path==Engine.Pickable)return PickPool;
                     if(path==Engine.Bannable||path==Engine.AltBase+"/bannable-champion-ids"){
                         BanPoolReads++;if(EmptyBanReads>0){EmptyBanReads--;return new object[0];}
                         return BanPool;
@@ -217,6 +218,7 @@ namespace LoLReady {
                     Check(L.T("Hide Riot ID")!="Hide Riot ID"&&L.T("Riot ID hidden")!="Riot ID hidden","translated privacy setting");
                     Check(L.T("Warning")!="Warning"&&L.T("I understand")!="I understand"&&L.T("This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.")!="This project is not endorsed by Riot Games. Using it may result in account penalties, including a ban. Use at your own risk.","translated startup warning");
                     Check(L.Log("Status: In lobby")!="Status: In lobby","translated phase log");
+                    Check(L.Log("Champion already picked: Yasuo")!="Champion already picked: Yasuo"&&L.Log("Champion already picked: Yasuo").EndsWith("Yasuo"),"translated pick conflict log");
                     Check(L.Log("Champion locked: Yasuo").EndsWith("Yasuo")&&L.Log("Champion locked: Yasuo")!="Champion locked: Yasuo","champion identity preserved in log");
                 }
                 Check(!String.IsNullOrWhiteSpace(L.T("No activity yet")),"localized activity empty state");
@@ -272,13 +274,36 @@ namespace LoLReady {
             }
             Check(ChampionSearch.Canonical(names,"yas")==null&&ChampionSearch.Canonical(names,"yasuo")=="Yasuo","strict champion validation");
             double time=0;var logs=new List<string>();
-            var f=new Fake();var cfg=new Options{Accept=true,Pick=true,Lock=true,Ban=true,Picks=new[]{1,99,103},Bans=new[]{157}};
+            var f=new Fake();var cfg=new Options{Accept=true,Pick=true,Lock=true,Ban=true,Picks=new[]{99,103},Bans=new[]{157}};
             var e=new Engine(logs.Add,id=>id.ToString(),()=>time);
             Action tick=()=>{e.Tick(f,cfg,key=>true);time+=2;};
             tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:99:False"}),"pick priority");
             tick();Check(!logs.Contains("Champion locked: 99"),"premature lock success");
             tick();Check(logs.Contains("Champion locked: 99"),"verified lock");
             Check(f.Writes.Count==2,"duplicate lock");
+            // Confirmed enemy pick while waiting for our turn: warn once and never fall back or lock.
+            var alerts=new List<string>();
+            f=new Fake();f.Action["isInProgress"]=false;
+            f.Other.Add(new Dictionary<string,object>{{"id",7},{"actorCellId",4},{"type","pick"},{"championId",99},{"completed",true}});
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time,(id,reason)=>alerts.Add(reason+":"+id));
+            tick();f.Action["isInProgress"]=true;tick();tick();
+            Check(alerts.SequenceEqual(new[]{"Champion already picked:99"})&&f.Writes.Count==0,"confirmed conflict warns once before own turn, no backup");
+            f.Action["championId"]=103;tick();Check(f.Writes.Count==0,"manual backup never auto-locked after conflict");
+            f.Phase="Lobby";tick();f.Phase="ChampSelect";f.Other.Clear();f.Action["championId"]=0;tick();tick();tick();
+            Check(f.Writes.SequenceEqual(new[]{"PATCH:99:False","PATCH:99:True"})&&alerts.Count==1,"normal automation resumes next draft");
+            alerts.Clear();f=new Fake();f.Bans["theirTeamBans"]=new object[]{99};
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time,(id,reason)=>alerts.Add(reason+":"+id));
+            tick();tick();Check(alerts.SequenceEqual(new[]{"Champion already banned:99"})&&f.Writes.Count==0,"confirmed ban warns without replacement");
+            alerts.Clear();f=new Fake{PickPool=new object[]{103,157}};
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time,(id,reason)=>alerts.Add(reason+":"+id));
+            tick();tick();Check(alerts.SequenceEqual(new[]{"Preferred champion unavailable:99"})&&f.Writes.Count==0,"nonempty pool excludes primary, no guessed cause");
+            alerts.Clear();f=new Fake{PickPool=new object[0]};
+            f.Other.Add(new Dictionary<string,object>{{"id",7},{"actorCellId",4},{"type","pick"},{"championId",99},{"completed",false}});
+            e=new Engine(logs.Add,id=>id.ToString(),()=>time,(id,reason)=>alerts.Add(reason+":"+id));
+            tick();tick();Check(alerts.Count==0&&f.Writes.Count==0,"empty pool and hover do not prove conflict");
+            f.PickPool=new object[]{99,103};tick();Check(f.Writes.SequenceEqual(new[]{"PATCH:99:False"}),"valid primary selected after empty pool recovers");
+            f.Other[0]=new Dictionary<string,object>{{"id",7},{"actorCellId",4},{"type","pick"},{"championId",99},{"completed",true}};
+            tick();Check(alerts.SequenceEqual(new[]{"Champion already picked:99"})&&f.Writes.Count==1,"conflict after own hover cancels lock");
             f=new Fake{Phase="ReadyCheck"};e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();Check(f.Writes.SequenceEqual(new[]{"accept"}),"one acceptance");
             f=new Fake();f.Action["type"]="ban";e=new Engine(logs.Add,id=>id.ToString(),()=>time);tick();tick();tick();
             Check(f.Writes.SequenceEqual(new[]{"PATCH:157:True"}),"ban request");Check(logs.Contains("Champion banned: 157"),"verified ban");

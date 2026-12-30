@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.5 — Manual pick conflict alert (Preview)
+
+- Detect a preferred champion already picked or banned, including before the local pick turn. If a nonempty eligibility list excludes the primary preference, report it as unavailable rather than guessing the reason.
+- Raise the dashboard and a localized, silent warning; pause automated picking and lock-in for the rest of the draft instead of automatically choosing a backup. Other matches and ban automation are unaffected.
+- Add regression cases for confirmed conflicts, unconfirmed hover, empty eligibility, and reset on the next draft.
+
 ## 0.5.4 — Wait until the actual ban phase (Preview)
 
 - Fix premature ban requests and exhausted retries during draft planning. Require the client timer to report BAN_PICK as well as an active local ban action.
