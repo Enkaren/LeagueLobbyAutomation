@@ -13,6 +13,10 @@ namespace LoLReady {
         public static string Language {get{return language;}set{language="en";foreach(var item in Languages)if(item.Key==value){language=value;break;}}}
         public static bool Turkish {get{return Language=="tr";}set{Language=value?"tr":"en";}}
         static readonly Dictionary<string,string> Tr = new Dictionary<string,string> {
+            {"Champion already picked","Şampiyon zaten seçildi"},
+            {"Champion already banned","Şampiyon zaten banlandı"},
+            {"Preferred champion unavailable","Tercih edilen şampiyon kullanılamıyor"},
+            {"Choose and lock a champion manually in the League client. Automation is paused for this draft.","LoL istemcisinde bir şampiyonu elle seçip kilitle. Otomasyon bu seçim aşaması için duraklatıldı."},
             {"Privacy","Gizlilik"},
             {"Hide Riot ID","Riot ID'yi gizle"},
             {"Hide your account name on the dashboard","Kontrol panelinde hesap adını gizle"},
@@ -324,6 +328,10 @@ namespace LoLReady {
             {"Ban preference empty or unknown; ban manually.",new[]{"Preferencia vacía o desconocida; veta manualmente.","Preferência vazia ou desconhecida; bana manualmente.","밴 설정이 비어 있거나 알 수 없습니다. 직접 밴하세요.","Ưu tiên cấm trống hoặc không rõ; hãy cấm thủ công.","Brak rozpoznanej preferencji bana; zbanuj ręcznie.","禁用偏好为空或未知，请手动禁用。","Bann-Präferenz leer oder unbekannt; banne manuell.","Préférence de ban vide ou inconnue ; bannis manuellement.","バン設定が空か不明です。手動でバンしてください。"}},
             {"Your ban turn; checking available preferences.",new[]{"Tu turno de veto; comprobando preferencias.","Sua vez de banir; verificando preferências.","밴 차례입니다. 가능한 설정을 확인합니다.","Đến lượt cấm; đang kiểm tra ưu tiên.","Twoja kolej na ban; sprawdzanie preferencji.","轮到你禁用，正在检查偏好。","Du bist mit Bannen dran; prüfe Präferenzen.","C’est ton tour de bannir ; vérification des préférences.","バンの順番です。利用可能な設定を確認中。"}},
             {"Ban diagnostics: ",new[]{"Diagnóstico de veto: ","Diagnóstico de banimento: ","밴 진단: ","Chẩn đoán cấm: ","Diagnostyka banów: ","禁用诊断：","Ban-Diagnose: ","Diagnostic de bannissement : ","バン診断: "}},
+            {"Champion already picked",new[]{"Campeón ya elegido","Campeão já escolhido","이미 선택된 챔피언","Tướng đã được chọn","Bohater już wybrany","英雄已被选取","Champion bereits gewählt","Champion déjà choisi","チャンピオンは選択済み"}},
+            {"Champion already banned",new[]{"Campeón ya vetado","Campeão já banido","이미 금지된 챔피언","Tướng đã bị cấm","Bohater już zbanowany","英雄已被禁用","Champion bereits gebannt","Champion déjà banni","チャンピオンはバン済み"}},
+            {"Preferred champion unavailable",new[]{"Campeón preferido no disponible","Campeão preferido indisponível","선호 챔피언을 선택할 수 없음","Tướng ưu tiên không khả dụng","Preferowany bohater niedostępny","首选英雄不可用","Bevorzugter Champion nicht verfügbar","Champion préféré indisponible","希望のチャンピオンを選択できません"}},
+            {"Choose and lock a champion manually in the League client. Automation is paused for this draft.",new[]{"Elige y confirma un campeón manualmente en el cliente de League. La automatización se pausa en esta selección.","Escolha e confirme um campeão manualmente no cliente do League. A automação foi pausada nesta seleção.","리그 클라이언트에서 챔피언을 직접 선택하고 확정하세요. 이번 챔피언 선택의 자동화가 일시 중지되었습니다.","Hãy chọn và khóa tướng thủ công trong client League. Tự động hóa đã tạm dừng trong lượt chọn này.","Wybierz i zatwierdź bohatera ręcznie w kliencie League. Automatyzacja została wstrzymana na ten wybór.","请在英雄联盟客户端手动选择并锁定英雄。本次选人已暂停自动化。","Wähle und bestätige einen Champion manuell im League-Client. Die Automatisierung pausiert für diese Auswahl.","Choisis et verrouille un champion manuellement dans le client League. L’automatisation est suspendue pour cette sélection.","リーグクライアントでチャンピオンを手動選択し、確定してください。今回のドラフトの自動化は停止しました。"}},
             {"Waiting for ban phase.",new[]{"Esperando la fase de vetos.","Aguardando a fase de banimentos.","밴 단계를 기다리는 중입니다.","Đang chờ giai đoạn cấm.","Oczekiwanie na fazę banów.","正在等待禁用阶段。","Warte auf die Ban-Phase.","En attente de la phase de bannissement.","バンフェーズを待っています。"}},
             {"Ban list unavailable; retrying.",new[]{"Lista de vetos no disponible; reintentando.","Lista de banimentos indisponível; tentando novamente.","밴 목록을 가져올 수 없어 다시 시도합니다.","Không lấy được danh sách cấm; đang thử lại.","Lista banów niedostępna; ponawianie próby.","禁用列表不可用，正在重试。","Ban-Liste nicht verfügbar; neuer Versuch.","Liste des bannissements indisponible ; nouvelle tentative.","バンリストを取得できません。再試行します。"}},
             {"Ban list unavailable; checking preference with client.",new[]{"Lista de vetos no disponible; comprobando preferencia en el cliente.","Lista de banimentos indisponível; verificando preferência no cliente.","밴 목록을 가져올 수 없어 클라이언트에서 선호 챔피언을 확인합니다.","Không lấy được danh sách cấm; đang kiểm tra lựa chọn với máy khách.","Lista banów niedostępna; sprawdzanie preferencji w kliencie.","禁用列表不可用，正在通过客户端检查偏好。","Ban-Liste nicht verfügbar; Auswahl wird im Client geprüft.","Liste des bannissements indisponible ; vérification du choix dans le client.","バンリストを取得できません。クライアントで候補を確認します。"}},
@@ -341,6 +349,8 @@ namespace LoLReady {
         public static string Log(string value) {
             if(Language=="en")return value;
             string exact=T(value);if(exact!=value)return exact;
+            foreach(string reason in new[]{"Champion already picked","Champion already banned","Preferred champion unavailable"})
+                if(value.StartsWith(reason+": ",StringComparison.Ordinal))return T(reason)+value.Substring(reason.Length);
             foreach(string prefix in new[]{"Status: ","Ban diagnostics: ","Champion banned: ","Champion hovered for ban: ","Champion selected: ","Champion locked: ","Ban preferences: "}) {
                 if(value.StartsWith(prefix,StringComparison.Ordinal)) {
                     string tail=value.Substring(prefix.Length);
