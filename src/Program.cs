@@ -95,7 +95,7 @@ namespace LoLReady {
         readonly ToolTip updateTip=new ToolTip();
         readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=300000};
         bool manualRequested;UpdateInfo pendingUpdate;
-        Form settingsWindow,pathWindow;
+        Form settingsWindow,pathWindow,pickWarningWindow;
         RoundedCard updatePanel;
         StartupWarningCard startupWarning;
         bool runtimeStarted;
@@ -118,6 +118,7 @@ namespace LoLReady {
             public string Time{get{return time;}}
             public string Message{get{return L.Log(message);}}
             public string Kind{get{
+                if(message.StartsWith("Champion already ")||message.StartsWith("Preferred champion unavailable:"))return "warn";
                 if(message.IndexOf("could not be verified",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("confirmation unavailable",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("failed",StringComparison.OrdinalIgnoreCase)>=0)return "warn";
                 if(message=="Match accepted.")return "accept";
                 if(message.StartsWith("Champion selected:"))return "pick";
@@ -295,7 +296,7 @@ namespace LoLReady {
             FormClosing+=(s,e)=>{
                 if(!Storage.RequiresRiskWarning(saved)&&DesktopIntegration.ShouldHideOnClose(e.CloseReason,saved.CloseToTray,forceExit)){
                     e.Cancel=true;saveTimer.Stop();Persist();
-                    if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();CloseUpdatePanel();
+                    if(settingsWindow!=null)settingsWindow.Close();if(pathWindow!=null)pathWindow.Close();ClosePickWarning();CloseUpdatePanel();
                     var area=Screen.FromControl(this).WorkingArea;Hide();ShowInTaskbar=false;
                     ShowToast(L.T("Minimized to tray"),L.T("Your enabled automation keeps running."),area,RestoreWindow);
                     return;
@@ -328,6 +329,31 @@ namespace LoLReady {
                 startupWarning=null;Controls.Remove(card);card.Dispose();dashboard.Enabled=true;StartRuntime();
             };
             startupWarning=card;Controls.Add(card);PositionStartupWarning();card.BringToFront();card.FocusExit();
+        }
+        void ClosePickWarning(){
+            if(pickWarningWindow!=null&&!pickWarningWindow.IsDisposed)pickWarningWindow.Close();
+        }
+        void AlertPickConflict(int champion,string reason){
+            UI(()=>{
+                if(!EnabledNow("pick"))return;
+                RestoreWindow();CloseSettingsPanels();CloseUpdatePanel();ClosePickWarning();
+                var dialog=new Form{Text=L.T(reason),ClientSize=new Size(500,240),StartPosition=FormStartPosition.Manual,
+                    FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,BackColor=Bg,ForeColor=TextColor,Font=Font,Icon=Icon,TopMost=true};
+                pickWarningWindow=dialog;
+                var shell=new RoundedCard{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(24,16,24,16)};
+                shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+                shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+                shell.Controls.Add(LabelOf(L.T(reason),Gold,16,true),0,0);
+                shell.Controls.Add(LabelOf(DisplayChampion(champion.ToString()),TextColor,20,true),0,1);
+                shell.Controls.Add(LabelOf(L.T("Choose and lock a champion manually in the League client. Automation is paused for this draft."),Muted,10,false),0,2);
+                var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty};
+                var ok=MakeButton(L.T("OK"));ok.Dock=DockStyle.None;ok.Size=new Size(116,34);ok.ForeColor=Gold;ok.Click+=(s,e)=>dialog.Close();
+                actions.Controls.Add(ok);shell.Controls.Add(actions,0,3);
+                dialog.Controls.Add(shell);dialog.AcceptButton=ok;dialog.CancelButton=ok;
+                dialog.FormClosed+=(s,e)=>{if(pickWarningWindow==dialog)pickWarningWindow=null;};
+                dialog.Location=DesktopIntegration.CenterWithin(Bounds,dialog.Size,Screen.FromControl(this).WorkingArea);
+                dialog.Show(this);dialog.Activate();
+            });
         }
         void ShowToast(string title,string message,Rectangle area,Action open=null){
             if(toast!=null&&!toast.IsDisposed)toast.Close();
@@ -661,7 +687,7 @@ namespace LoLReady {
             else if(msg.StartsWith("Champion locked:"))lockCount.Text=(++locked).ToString();
             else if(msg.StartsWith("Champion banned:"))banCount.Text=(++banned).ToString();
             logs.Items.Insert(0,new LogEntry(msg));while(logs.Items.Count>160)logs.Items.RemoveAt(logs.Items.Count-1);RefreshLogState();});}
-        void Status(bool connected,string status,string p){UI(()=>{connectedNow=connected;statusKey=status;phaseKey=connected?Engine.PhaseName(p):"Disconnected";RefreshStatus();});}
+        void Status(bool connected,string status,string p){UI(()=>{connectedNow=connected;statusKey=status;phaseKey=connected?Engine.PhaseName(p):"Disconnected";if(!connected||p!="ChampSelect")ClosePickWarning();RefreshStatus();});}
         bool EnabledNow(string key){lock(gate){if(stop.WaitOne(0))return false;return key=="accept"?options.Accept:key=="pick"?options.Pick:key=="lock"?options.Lock:options.Ban;}}
         string ChampName(int id){lock(gate){string n;return champNames.TryGetValue(id,out n)?n:id.ToString();}}
         Image GetPortrait(string token){int id=ChampionPreference.Resolve(token,champIds);return portraits!=null&&id>0?portraits.Get(id):null;}
@@ -767,7 +793,7 @@ namespace LoLReady {
                 if(opt.Path!=activePath){client=null;SetIdentityClient(null);if(portraits!=null)portraits.SetClient(null);activePath=opt.Path;}
                 try{
                     if(client==null){string file=Lcu.Discover(opt.Path);if(file==null){Status(false,"Waiting for client","None");stop.WaitOne(1800);continue;}
-                        client=new Lcu(file);SetIdentityClient(((Lcu)client).CreatePeer());if(portraits!=null)portraits.SetClient((Lcu)client);UI(RefreshPortraits);engine=new Engine(Log,ChampName);loaded=false;}
+                        client=new Lcu(file);SetIdentityClient(((Lcu)client).CreatePeer());if(portraits!=null)portraits.SetClient((Lcu)client);UI(RefreshPortraits);engine=new Engine(Log,ChampName,null,AlertPickConflict);loaded=false;}
                     string p=engine.Tick(client,opt,EnabledNow);Status(true,"Client connected",p);
                     if(!loaded){try{var data=client.Request("GET",Engine.Champions);((Lcu)client).SetPortraitPaths(data);if(portraits!=null)portraits.SetClient((Lcu)client);LoadChampions(data);loaded=Json.Arr(data).Any();}catch(WebException){}}
                 }catch(WebException e){
